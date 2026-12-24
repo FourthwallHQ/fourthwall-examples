@@ -1,8 +1,7 @@
 /**
  * The in-memory store. Holds, per connected shop: the tokens, the webhook
- * subscription ids, the last-known entry-window length (cached from the gifting
- * config so the webhook handler can size the window without a round-trip), and the
- * current `Draw`. Everything resets on restart — no database, by design.
+ * subscription ids, and the current `Draw`. Everything resets on restart — no
+ * database, by design.
  *
  * Stashed on `globalThis` so it survives Next.js dev hot-reloads (the same
  * primitive the alerts example uses for its in-memory state).
@@ -18,9 +17,9 @@ export interface Connection {
   renewal?: Promise<void>;
   /** The registered webhook subscription ids (deleted on disconnect). */
   webhookIds: string[];
-  /** Entry window seconds, cached from the gifting config (read on settings load/save). */
-  entryTimeLimitSeconds?: number;
   draw: Draw;
+  /** The ID of every draw we got, so a repeated webhook delivery is ignored. */
+  seenDraws: Set<string>;
   /** Non-serialized: the current draw's auto-close timer. */
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -69,11 +68,6 @@ export function removeConnection(shopId: string): void {
 
 export function allConnections(): Connection[] {
   return [...connections.values()];
-}
-
-/** The single connected shop, for the demo's one-shop happy path. */
-export function firstConnection(): Connection | undefined {
-  return connections.values().next().value;
 }
 
 /** The connection (if any) that currently has an open draw collecting entries. */

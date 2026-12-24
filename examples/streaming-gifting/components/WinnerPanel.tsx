@@ -6,10 +6,8 @@ import { Section } from '@/components/Section';
 import type { Draw } from '@/lib/draw';
 
 /**
- * After the draw closes: the picked winner(s) and the single redeem link to
- * broadcast. The per-winner gift links stay private — you post the redeem page to
- * chat and only the winners (by chat name) can claim there. Mirrors the real flow,
- * where the redeem page is public but gated by winner authentication.
+ * After the draw closes: the picked winner(s) and the redeem link to post in chat.
+ * It's the same for everyone: winners sign in there with Twitch to claim.
  */
 export function WinnerPanel({ draw }: { draw: Draw }) {
   const [copiedLink, setCopiedLink] = useState(false);
@@ -17,7 +15,7 @@ export function WinnerPanel({ draw }: { draw: Draw }) {
 
   if (draw.status !== 'finished') return null;
 
-  if (draw.winners.length === 0) {
+  if (!draw.redeemUri) {
     return (
       <Section title="No winner">
         <Alert appearance="alert" title="Nobody entered">
@@ -27,8 +25,7 @@ export function WinnerPanel({ draw }: { draw: Draw }) {
     );
   }
 
-  const base = process.env.NEXT_PUBLIC_BASE_URL ?? '';
-  const redeemUrl = `${base}/redeem`;
+  const redeemUrl = draw.redeemUri;
   const mentions = draw.winners.map((w) => `@${w.userName}`).join(', ');
   const announcement = `🎉 ${mentions} won ${draw.offerName}! Redeem your gift at ${redeemUrl}`;
 
@@ -43,7 +40,7 @@ export function WinnerPanel({ draw }: { draw: Draw }) {
       title={draw.winners.length > 1 ? 'Winners' : 'Winner'}
       description={`Drawn from ${draw.entrants.length} entrant${
         draw.entrants.length === 1 ? '' : 's'
-      }. Broadcast the redeem link — only these winners can claim, by chat name.`}
+      }. Post the redeem link in chat: these winners claim there with their Twitch account.`}
     >
       <div className="space-y-5">
         <div className="rounded-panel border border-success/30 bg-success-subtle px-5 py-4">

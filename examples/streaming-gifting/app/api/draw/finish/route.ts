@@ -5,10 +5,9 @@ import { finishDraw } from '@/lib/draw';
 export const dynamic = 'force-dynamic';
 
 /**
- * Manually close the entry window early: pick up to one winner per gift at random
- * and pair each with their gift's redemption link (an empty pool closes with no
- * winners). The auto-close timer does the same when the window elapses. The winner
- * reveal — with each `/gifts/{giftId}` link — is published over SSE.
+ * "Draw now" closes the entry window early: pick the winners and send them to
+ * Fourthwall. After a failed call, "Send again" sends the same winners. The
+ * auto-close timer does the first try when the window elapses.
  */
 export async function POST(request: Request) {
   const verified = getVerifiedShopId(request);
@@ -20,7 +19,8 @@ export async function POST(request: Request) {
   }
 
   try {
-    const draw = await finishDraw(shopId);
+    const { drawId } = (await request.json()) as { drawId: string };
+    const draw = await finishDraw(shopId, drawId);
     return Response.json({ status: draw.status, winners: draw.winners });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to finish draw';

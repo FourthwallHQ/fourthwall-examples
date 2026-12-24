@@ -9,9 +9,8 @@
  * There is no other login: the signature *is* the auth.
  *
  * The public surfaces don't go through this gate: webhook delivery has its own
- * signature (`verifySignature`), the mock chat and winner `/redeem` page are the
- * deliberately-open viewer-facing seams, and the draw SSE stream is read-only,
- * keyed by `shopId`.
+ * signature (`verifySignature`), the mock chat is the deliberately-open
+ * viewer-facing seam, and the draw SSE stream is read-only, keyed by `shopId`.
  */
 import { verifyEmbeddedSettings } from './hmac';
 

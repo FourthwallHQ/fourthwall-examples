@@ -7,9 +7,8 @@ export const dynamic = 'force-dynamic';
 /**
  * Bootstrap snapshot for the embedded settings page: the product list (for the
  * giftable-products policy), the saved gifting config, and the current draw.
- * Authenticated by the signed embedded-settings params. Caches the entry-window
- * length on the connection so the webhook handler can size the window without a
- * round-trip. Live draw updates after this load arrive over `GET /api/events/:shopId`.
+ * Authenticated by the signed embedded-settings params. Live draw updates after
+ * this load arrive over `GET /api/events/:shopId`.
  */
 export async function GET(request: Request) {
   const verified = getVerifiedShopId(request);
@@ -34,7 +33,6 @@ export async function GET(request: Request) {
       listProducts(accessToken),
       getGiftingConfig(accessToken),
     ]);
-    connection.entryTimeLimitSeconds = config.entryTimeLimitSeconds;
     return Response.json({ ...base, products, config });
   } catch (error) {
     // Surface upstream failures (e.g. a scope 403 reading products/config) as a

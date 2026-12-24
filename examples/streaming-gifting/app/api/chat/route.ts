@@ -8,6 +8,10 @@ interface ChatMessage {
   text?: string;
 }
 
+/** Anyone can post here, and a winner's ID and name go to Fourthwall as they are. */
+const isShortText = (value: unknown): value is string =>
+  typeof value === 'string' && value.trim() !== '' && value.length <= 100;
+
 /**
  * The mock-chat ingress — the deliberately-swappable collection layer. While a
  * draw is open, an `!enter` message adds `(userId, userName)` to that draw's
@@ -15,14 +19,14 @@ interface ChatMessage {
  * draw are ignored.
  *
  * A real integration replaces this route with Twitch EventSub
- * `channel.chat.message`, a Discord reaction, or a web form — the Fourthwall
- * calls (Create / Finish Giveaway) stay unchanged.
+ * `channel.chat.message`, a Discord reaction, or a web form, and sends each
+ * viewer's Twitch user ID. The Fourthwall calls stay unchanged.
  */
 export async function POST(request: Request) {
   const message = (await request.json()) as ChatMessage;
   const { userId, userName, text } = message;
 
-  if (!userId || !userName || typeof text !== 'string') {
+  if (!isShortText(userId) || !isShortText(userName) || typeof text !== 'string') {
     return Response.json({ error: 'userId, userName and text are required' }, { status: 400 });
   }
 

@@ -2,12 +2,13 @@
  * The Fourthwall Platform API client. This is the ONLY module that reads
  * `FOURTHWALL_APP_SECRET` (inside the token request).
  *
- * Mirrors the real Twitch gifting flow: the server mints a draw on each gift
- * purchase (delivered via the `GIFT_PURCHASE` webhook) and this app only reads
+ * Mirrors the real Twitch gifting flow: Fourthwall starts a draw on each purchase
+ * or redo (delivered via the `GIFT_DRAW_STARTED` webhook) and this app only reads
  * the gifting rules, finishes the draw with the picked winners, and manages its
  * webhook subscriptions — it never creates a giveaway. Kept thin so a contract
  * change is a one-file edit.
  */
+import type { Participant } from './draw';
 
 export interface Product {
   /**
@@ -233,8 +234,44 @@ export async function endStreaming(accessToken: string): Promise<void> {
   );
 }
 
+/** The `GIFT_DRAW_STARTED` data and the finish reply, trimmed to what we use. */
+export interface GiftDraw {
+  id: string;
+  offer: { name: string };
+  username?: string; // supporter who funded the gift
+  /** One entry per gift. Every winner has the same `redeemUri`. */
+  gifts: Array<{ winner?: { redeemUri: string } }>;
+  createdAt: string;
+  durationSeconds: number; // how long viewers can enter
+}
+
 /**
- * Register a purchase-webhook subscription pointed at this app. Returns the
+ * Finish a draw with the winners we picked, at most one per gift. Fourthwall takes
+ * the call until a minute after the entry time. Requires `giveaway_write`.
+ */
+export async function finishGiftDraw(
+  accessToken: string,
+  drawId: string,
+  winners: Participant[],
+): Promise<GiftDraw> {
+  const url = `${apiUrl()}/open-api/v1.0/gifting/draw/${encodeURIComponent(drawId)}`;
+  const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+  const signal = AbortSignal.timeout(10_000); // leaves time to try again
+  const body = JSON.stringify({ participants: winners.map((w) => ({ service: 'TWITCH', ...w })) });
+
+  let res = await fetch(`${url}/finish`, { method: 'PUT', headers, body, signal });
+  let reply = await res.json().catch(() => ({}));
+  if (reply.code === 'GIVEAWAY_DRAW_ALREADY_FINISHED') {
+    // Too late, or an earlier try worked and its reply got lost. The draw itself says which.
+    res = await fetch(url, { headers, signal }); // requires `giveaway_read`
+    reply = await res.json().catch(() => ({}));
+  }
+  if (!res.ok) throw new Error(`Finish draw failed (${res.status} ${reply.code}).`);
+  return reply;
+}
+
+/**
+ * Register a webhook subscription pointed at this app. Returns the
  * subscription `id` (kept so we can delete it on disconnect). Inbound events are
  * verified with the app's HMAC key (see `lib/hmac.ts`), not a per-subscription
  * secret. Requires `webhook_write`.
