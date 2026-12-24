@@ -2,20 +2,7 @@
 
 import { useState } from "react";
 import type { Product, Variant } from "../lib/fourthwall";
-import { isAvailable, isColorSizeGrid, variantLabel } from "../lib/variants";
-
-function uniqueBy<T>(items: (T | undefined)[], key: (t: T) => string): T[] {
-  const seen = new Set<string>();
-  const out: T[] = [];
-  for (const item of items) {
-    if (!item) continue;
-    const k = key(item);
-    if (seen.has(k)) continue;
-    seen.add(k);
-    out.push(item);
-  }
-  return out;
-}
+import { colorName, isAvailable, isColorSizeGrid, sizeName, variantLabel } from "../lib/variants";
 
 /**
  * Covers a product card to ask which variant to buy. `onPick` only ever gets the
@@ -43,30 +30,27 @@ export function VariantPicker({
   const available = variants.filter((v) => isAvailable(product, v));
 
   // Start on a color with stock, and go back to one if the picked color sells out.
-  const color = (
-    available.find((v) => v.attributes.color?.name === pickedColor) ?? available[0]
-  )?.attributes.color?.name;
+  const start = available.find((v) => colorName(v) === pickedColor) ?? available[0];
+  const color = start && colorName(start);
 
   // Ask for a color and then a size when the two always lead to one variant.
   // Otherwise each variant gets its own button.
   const isGrid = isColorSizeGrid(product);
-  const colors = isGrid ? uniqueBy(variants.map((v) => v.attributes.color), (c) => c.name) : [];
-  const sizes = uniqueBy(variants.map((v) => v.attributes.size), (s) => s.name);
+  const colors = isGrid ? [...new Set(variants.map(colorName))] : [];
+  const sizes = [...new Set(variants.map(sizeName))];
 
   const options: { id: string; label: string; variant?: Variant }[] = isGrid
-    ? sizes.map((s) => ({
-        id: s.name,
-        label: s.name,
-        variant: available.find(
-          (v) => v.attributes.color?.name === color && v.attributes.size?.name === s.name,
-        ),
+    ? sizes.map((size) => ({
+        id: size,
+        label: size,
+        variant: available.find((v) => colorName(v) === color && sizeName(v) === size),
       }))
     : variants.map((v) => ({
         id: v.id,
         label: variantLabel(product, v),
         variant: isAvailable(product, v) ? v : undefined,
       }));
-  const isSizeChoice = options.every((o) => sizes.some((s) => s.name === o.label));
+  const isSizeChoice = options.every((o) => sizes.includes(o.label));
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-card/95 p-4 backdrop-blur-sm">
@@ -88,19 +72,20 @@ export function VariantPicker({
       <div className="-mx-1 mt-2 min-h-0 flex-1 overflow-y-auto p-1">
         {colors.length > 1 && (
           <div className="mb-3 flex flex-wrap gap-1.5">
-            {colors.map((c) => {
-              const buyable = available.some((v) => v.attributes.color?.name === c.name);
+            {colors.map((name) => {
+              const buyable = available.some((v) => colorName(v) === name);
+              const swatch = variants.find((v) => colorName(v) === name)?.attributes.color?.swatch;
               return (
                 <button
-                  key={c.name}
+                  key={name}
                   type="button"
-                  aria-label={buyable ? c.name : `${c.name}, unavailable`}
-                  aria-pressed={color === c.name}
+                  aria-label={buyable ? name : `${name}, unavailable`}
+                  aria-pressed={color === name}
                   disabled={!buyable}
-                  onClick={() => setPickedColor(c.name)}
-                  style={{ backgroundColor: c.swatch }}
+                  onClick={() => setPickedColor(name)}
+                  style={{ backgroundColor: swatch }}
                   className={`flex size-6 items-center rounded-full border transition disabled:cursor-not-allowed disabled:border-foreground disabled:opacity-40 ${
-                    color === c.name ? "ring-2 ring-ring ring-offset-1" : "border-border"
+                    color === name ? "ring-2 ring-ring ring-offset-1" : "border-border"
                   }`}
                 >
                   {!buyable && (

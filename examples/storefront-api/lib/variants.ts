@@ -11,27 +11,46 @@ export function isSoldOut(product: Product): boolean {
   return !product.variants.some((v) => isAvailable(product, v));
 }
 
+/** A name the way the page shows it: HTML runs spaces together, so "One  Size" reads "One Size". */
+function shown(name = ""): string {
+  return name.trim().replace(/\s+/g, " ");
+}
+
+/** The variant's color as shown, or empty when it has none. */
+export function colorName({ attributes }: Variant): string {
+  return shown(attributes.color?.name);
+}
+
+/** The variant's size as shown, or empty when it has none. */
+export function sizeName({ attributes }: Variant): string {
+  return shown(attributes.size?.name);
+}
+
 /** The variant to use without asking: the product has just this one, and no size to point out. */
 export function onlyVariant({ variants }: Product): Variant | undefined {
-  return variants.length === 1 && !variants[0].attributes.size ? variants[0] : undefined;
+  return variants.length === 1 && !sizeName(variants[0]) ? variants[0] : undefined;
 }
 
 /** "Black · S", or empty when the variant has neither a color nor a size. */
-function colorAndSize({ attributes }: Variant): string {
-  return [attributes.color?.name, attributes.size?.name].filter(Boolean).join(" · ");
+function colorAndSize(variant: Variant): string {
+  return [colorName(variant), sizeName(variant)].filter(Boolean).join(" · ");
 }
 
-/** Color and size, plus the variant's name when those don't tell it apart from the others. */
+/** "Black · S", or the variant's name, or both when another variant could read the same. */
 export function variantLabel({ variants }: Product, variant: Variant): string {
-  const label = colorAndSize(variant);
-  const shared = variants.some((v) => v.id !== variant.id && colorAndSize(v) === label);
-  return label && !shared ? label : [label, variant.name].filter(Boolean).join(" · ");
+  const short = (v: Variant) => colorAndSize(v) || shown(v.name);
+  const full = (v: Variant) => [colorAndSize(v), shown(v.name)].filter(Boolean).join(" · ");
+  const label = short(variant);
+  const isUnique = variants.every(
+    (v) => v.id === variant.id || (short(v) !== label && full(v) !== label),
+  );
+  return isUnique ? label : full(variant);
 }
 
 /** Whether picking a color and then a size always leads to exactly one variant or none. */
 export function isColorSizeGrid({ variants }: Product): boolean {
   return (
-    variants.every((v) => v.attributes.color && v.attributes.size) &&
+    variants.every((v) => colorName(v) && sizeName(v)) &&
     new Set(variants.map(colorAndSize)).size === variants.length
   );
 }
