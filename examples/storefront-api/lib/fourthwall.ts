@@ -44,6 +44,7 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
+  state: { type: "AVAILABLE" | "SOLD_OUT" };
   images: ProductImage[];
   variants: Variant[];
 }
