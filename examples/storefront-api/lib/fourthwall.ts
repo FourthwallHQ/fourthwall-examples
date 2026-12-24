@@ -48,6 +48,9 @@ export interface Product {
   variants: Variant[];
 }
 
+/** Collections also return bundles, which have `offers` instead of `variants`. */
+type Bundle = Omit<Product, "variants"> & { variants?: undefined };
+
 export interface Collection {
   id: string;
   name: string;
@@ -96,11 +99,15 @@ export async function getFeaturedCollection(slug?: string): Promise<Collection |
   const collection = slug ? results.find((c) => c.slug === slug) : results[0];
   if (!collection) return null;
 
-  const products = await get<Paged<Product>>(
+  const products = await get<Paged<Product | Bundle>>(
     `/v1/collections/${collection.slug}/products`,
     { size: "12" },
   );
-  return { ...collection, products: products.results };
+  // This example doesn't show bundles yet, or products with no variant to buy.
+  return {
+    ...collection,
+    products: products.results.filter((p): p is Product => Boolean(p.variants?.length)),
+  };
 }
 
 export function productUrl(shop: Shop, product: Product): string {
