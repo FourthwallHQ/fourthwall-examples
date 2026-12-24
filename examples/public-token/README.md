@@ -8,12 +8,11 @@
     - `FOURTHWALL_APP_SECRET`: The secret of the app you created in Fourthwall (Obtain this from the OAuth tab)
     - `NEXT_PUBLIC_BASE_URL`: The base URL where you are running this app. You can just use `http://localhost:3000` for local development.
     - `NEXT_PUBLIC_FOURTHWALL_BASE_URL`: The base URL of the Fourthwall instance you are using. You should set this to `fourthwall.com`
-3. From the root of the repo, install the dependencies, then build and start the app:
+3. Install the dependencies and run the app from the root of the repo. You need [pnpm](https://pnpm.io/):
 
     ```bash
     pnpm install
-    pnpm --filter public-token build
-    pnpm --filter public-token start
+    pnpm --filter public-token dev
     ```
 
 4. Authorize the app: replace `<YOUR_CLIENT_ID>` in this URL with your app's client ID, then open it in your browser. Until your app has been reviewed, you can install it only on the shop that created it.
