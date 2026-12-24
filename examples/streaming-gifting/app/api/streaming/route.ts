@@ -10,8 +10,8 @@ export const dynamic = 'force-dynamic';
  * uses this to go live (and offline) when exercising the gift-while-live flow.
  * Authenticated by the signed embedded-settings params.
  *
- * NB: a real integration never sets this — the creator's streaming platform does.
- * It's a manual control here only so the flow is testable without a live stream.
+ * NB: a real integration must set this itself when the creator's stream starts and
+ * ends. The manual control here stands in for that.
  */
 export async function GET(request: Request) {
   const verified = getVerifiedShopId(request);

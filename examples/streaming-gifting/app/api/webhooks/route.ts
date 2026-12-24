@@ -25,13 +25,12 @@ export async function POST(request: Request) {
     return Response.json({ error: 'Invalid signature' }, { status: 401 });
   }
 
-  // Resolve the connection from the registered ?shopId, falling back to the only
-  // connected shop (the demo's single-shop happy path).
+  // Resolve the connection from the registered ?shopId. Only a URL without one falls
+  // back to the only connected shop (the demo's single-shop happy path).
   const shopId = new URL(request.url).searchParams.get('shopId');
   const connections = allConnections();
-  const connection =
-    (shopId ? getConnection(shopId) : undefined) ??
-    (connections.length === 1 ? connections[0] : undefined);
+  const onlyShop = connections.length === 1 ? connections[0] : undefined;
+  const connection = shopId ? getConnection(shopId) : onlyShop;
 
   if (!connection) {
     return Response.json({ error: 'Unknown shop' }, { status: 404 });

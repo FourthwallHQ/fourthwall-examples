@@ -19,13 +19,14 @@ The key thing this models is the integrator's half of the flow:
 >   Twitch chat (EventSub `channel.chat.message`), Discord, or a web form.
 > - **Send your viewers' real Twitch user IDs.** The mock chat's are made up, so those
 >   winners can't claim a gift. To try it all, use `/chat?user=<name>&id=<your Twitch user ID>`.
+>   That's a number, not your username: the `id` that the Twitch API returns for your account.
 >   Anyone who opens the mock chat can enter, so replace it before you go live.
 
 ## What's here
 
 | Page | Purpose |
 | --- | --- |
-| `/` | **Embedded settings / operator cockpit** — iframed inside the Fourthwall dashboard and HMAC-verified. Set the gifting rules, flip the shop **live** (a test affordance — see below), watch the draw, and read the winner(s) + their redeem link. No connect button: the app is installed via OAuth and managed here. |
+| `/` | **Embedded settings / operator cockpit** — iframed inside the Fourthwall dashboard and HMAC-verified. Set the gifting rules, flip the shop **live** (by hand in this example — see below), watch the draw, and read the winner(s) + their redeem link. No connect button: the app is installed via OAuth and managed here. |
 | `/installed` | **Install fallback** — on success the callback returns the creator to the app's page in the dashboard; this page only shows install errors. |
 | `/chat?user=<name>` | **Mock chat** — post as the viewer named in `?user=`; `!enter` joins the open draw. Open several tabs with different names to enter as distinct viewers. The entry seam. |
 
@@ -95,9 +96,9 @@ The verification path is identical to production — no bypass.
    entry time limit (20–180s), shipping policy, giftable products — and **Save**.
    These persist through `GET`/`PUT /open-api/v1.0/gifting/config`.
 2. **Go live.** The gift offer is only purchasable while the shop is live. In
-   production the creator's streaming platform sets this; this example exposes a
-   **Go live** toggle in the cockpit (`PUT /open-api/v1.0/streaming/start`) purely
-   so you can exercise the flow without a real stream.
+   production your app must set this when the creator's stream starts
+   (`PUT /open-api/v1.0/streaming/start`); this example has a **Go live** toggle in the
+   cockpit instead, so you can exercise the flow without a real stream.
 3. A supporter buys a **gift offer** on the storefront. Fourthwall starts a draw
    and fires `GIFT_DRAW_STARTED`; the app opens an entry window and posts the
    `NEW GIVEAWAY — !ENTER TO WIN…` announcement.
@@ -128,14 +129,15 @@ and is ignored; a redo has a new one. The disconnect event forgets the shop on u
   `createdAt`, even if the webhook arrives late. One minute later, Fourthwall ends the
   draw with no winners. Until then, **Send again** retries a failed call with the same ones.
 - **One draw at a time.** A draw that starts while another is open, or can still be sent
-  again, is ignored.
+  again, is ignored. Fourthwall ends it without winners, so the creator has to redo it.
 - **Keep gift IDs private.** Anyone who has a `gft_…` ID can open that gift's page and
   claim it, so the app never shows or logs one.
-- **The Go-live toggle is a test affordance.** A real integration never sets
-  streaming status — the creator's streaming platform does. It lives in the cockpit
-  only so the gift-while-live flow is exercisable locally.
-- **One platform per shop.** Gifting has a single slot — if another integration
-  (`TWITCH`/`STREAMELEMENTS`) owns it, the settings page surfaces the conflict.
+- **The Go-live toggle is a stand-in.** A real integration must start streaming through
+  the API when the creator's stream starts, and end it when the stream ends. Until the
+  shop is live, nobody can buy a gift.
+- **One platform per shop.** Gifting has a single slot. If another integration
+  (`TWITCH`/`STREAMELEMENTS`) owns it, saving the rules takes it over, or fails while the
+  shop is live. This settings page turns **Save** off; in your app, ask the creator first.
 - **Reference code, not production.** No persistence, no anti-fraud beyond
   per-`userId` dedupe, no automated chat posting.
 

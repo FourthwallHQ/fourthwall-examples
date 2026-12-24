@@ -8,9 +8,9 @@ interface ChatMessage {
   text?: string;
 }
 
-/** Anyone can post here, and a winner's ID and name go to Fourthwall as they are. */
+/** Anyone can post here, and one ID or name that's too long would make the finish call fail. */
 const isShortText = (value: unknown): value is string =>
-  typeof value === 'string' && value.trim() !== '' && value.length <= 100;
+  typeof value === 'string' && value.trim() !== '' && value.length <= 40;
 
 /**
  * The mock-chat ingress — the deliberately-swappable collection layer. While a

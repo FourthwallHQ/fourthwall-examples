@@ -32,6 +32,8 @@ export interface Draw {
   entrants: Participant[];
   /** The picked winners (≤ gift count). */
   winners: Participant[];
+  /** The names of the winners that Fourthwall has. After a restart, they can differ from ours. */
+  winnerNames?: string[];
   /** Where every winner claims their gift, once Fourthwall has the winners. */
   redeemUri?: string;
   /** Epoch ms when the entry window auto-closes — drives the countdown. */
@@ -147,7 +149,9 @@ export async function finishDraw(shopId: string, drawId: string): Promise<Draw> 
 
   try {
     const { gifts } = await finishGiftDraw(await getAccessToken(connection), draw.id, draw.winners);
-    draw.redeemUri = gifts.find((gift) => gift.winner)?.winner?.redeemUri;
+    const won = gifts.flatMap((gift) => gift.winner ?? []);
+    draw.winnerNames = won.map((winner) => winner.username ?? 'unknown');
+    draw.redeemUri = won[0]?.redeemUri;
     // No winner in the reply: the draw ended before Fourthwall got ours.
     draw.status = draw.winners.length > 0 && !draw.redeemUri ? 'ended' : 'finished';
   } catch (error) {

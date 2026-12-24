@@ -10,10 +10,9 @@ import type { EmbeddedAuth } from '@/lib/embeddedSettings';
  * shop is live, so this lets the operator go live (and offline) to exercise the
  * gift-while-live flow.
  *
- * In production the creator's streaming platform drives this status and the
- * gifting app never sets it — this manual toggle exists only so the flow is
- * testable without a real live stream. Reads/writes through the signed
- * `/api/streaming` route.
+ * In production the gifting app must set this status itself when the creator's stream
+ * starts and ends. This manual toggle stands in for that. Reads/writes through the
+ * signed `/api/streaming` route.
  */
 export function StreamStatus({ auth }: { auth: EmbeddedAuth }) {
   const [live, setLive] = useState<boolean | null>(null);
@@ -64,7 +63,7 @@ export function StreamStatus({ auth }: { auth: EmbeddedAuth }) {
   return (
     <Section
       title="Stream status"
-      description="The gift offer is only purchasable while you're live. In a real integration your streaming platform sets this — here it's a manual switch for testing."
+      description="The gift offer is only purchasable while you're live. A real app sets this when your stream starts — here it's a manual switch for testing."
       aside={
         live === null ? (
           <Tag appearance="neutral">Loading…</Tag>

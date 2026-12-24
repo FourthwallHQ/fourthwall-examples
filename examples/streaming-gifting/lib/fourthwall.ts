@@ -124,9 +124,8 @@ export interface GiftingConfig {
   shipping: ShippingPolicy;
   products: ProductsPolicy;
   /**
-   * Read-only. The platform owning the shop's single gifting slot —
-   * `TWITCH`/`STREAMELEMENTS` means another integration owns it and the write
-   * would be blocked; an Open API app operates on `OPEN_API`.
+   * Read-only. The platform owning the shop's single gifting slot. An app has
+   * `OPEN_API`; `TWITCH`/`STREAMELEMENTS` means another integration owns it.
    */
   platform: 'TWITCH' | 'STREAMELEMENTS' | 'OPEN_API' | 'NOT_SELECTED';
 }
@@ -146,9 +145,10 @@ export async function getGiftingConfig(accessToken: string): Promise<GiftingConf
 }
 
 /**
- * Write the gifting rules. Operates on the shop's OPEN_API slot (the server keeps
- * the one-platform-per-shop mutex) and applies the same 20–180s / policy
- * validation the Twitch settings UI enforces. Requires `giveaway_write`.
+ * Write the gifting rules. If another integration owns the gifting slot, this takes
+ * it over (or fails while the shop is live), so ask the creator first. Applies the
+ * same 20–180s / policy validation the Twitch settings UI enforces. Requires
+ * `giveaway_write`.
  */
 export async function updateGiftingConfig(
   accessToken: string,
@@ -168,14 +168,10 @@ export async function updateGiftingConfig(
 /**
  * The shop's live streaming status, as the public `/streaming` surface exposes it.
  *
- * The gift offer only appears on the storefront *while the shop is live* — the
- * checkout's giveaway gate calls `isStreamLive`. For an `OPEN_API` gifting app
- * that gate reads the `TWITCH` carrier's online flag, so this is the lever that
- * makes a gift purchasable.
- *
- * In a real integration the creator's streaming platform (Twitch EventSub, etc.)
- * drives this and the gifting app never touches it. This example exposes a manual
- * toggle purely so the gift-while-live flow is exercisable without a live stream.
+ * The gift offer only appears on the storefront *while the shop is live*. An app that
+ * owns the gifting slot must set this itself: start streaming when the creator's
+ * stream starts, and end it when the stream ends. Until then, nobody can buy a gift.
+ * This example has a manual toggle in place of that.
  */
 export interface StreamingStatus {
   live: boolean;
@@ -240,7 +236,7 @@ export interface GiftDraw {
   offer: { name: string };
   username?: string; // supporter who funded the gift
   /** One entry per gift. Every winner has the same `redeemUri`. */
-  gifts: Array<{ winner?: { redeemUri: string } }>;
+  gifts: Array<{ winner?: { username?: string; redeemUri: string } }>;
   createdAt: string;
   durationSeconds: number; // how long viewers can enter
 }

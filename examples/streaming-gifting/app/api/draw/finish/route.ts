@@ -21,7 +21,7 @@ export async function POST(request: Request) {
   try {
     const { drawId } = (await request.json()) as { drawId: string };
     const draw = await finishDraw(shopId, drawId);
-    return Response.json({ status: draw.status, winners: draw.winners });
+    return Response.json({ status: draw.status, winners: draw.winnerNames });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to finish draw';
     return Response.json({ error: message }, { status: 502 });

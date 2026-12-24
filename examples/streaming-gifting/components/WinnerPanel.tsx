@@ -26,7 +26,8 @@ export function WinnerPanel({ draw }: { draw: Draw }) {
   }
 
   const redeemUrl = draw.redeemUri;
-  const mentions = draw.winners.map((w) => `@${w.userName}`).join(', ');
+  const names = draw.winnerNames ?? [];
+  const mentions = names.map((name) => `@${name}`).join(', ');
   const announcement = `🎉 ${mentions} won ${draw.offerName}! Redeem your gift at ${redeemUrl}`;
 
   function copy(text: string, set: (v: boolean) => void) {
@@ -37,7 +38,7 @@ export function WinnerPanel({ draw }: { draw: Draw }) {
 
   return (
     <Section
-      title={draw.winners.length > 1 ? 'Winners' : 'Winner'}
+      title={names.length > 1 ? 'Winners' : 'Winner'}
       description={`Drawn from ${draw.entrants.length} entrant${
         draw.entrants.length === 1 ? '' : 's'
       }. Post the redeem link in chat: these winners claim there with their Twitch account.`}
@@ -45,9 +46,9 @@ export function WinnerPanel({ draw }: { draw: Draw }) {
       <div className="space-y-5">
         <div className="rounded-panel border border-success/30 bg-success-subtle px-5 py-4">
           <p className="text-sm text-muted-foreground">
-            {draw.winners.length > 1 ? `${draw.winners.length} winners` : 'Winner'}
+            {names.length > 1 ? `${names.length} winners` : 'Winner'}
           </p>
-          <p className="text-2xl font-semibold">{draw.winners.map((w) => w.userName).join(', ')}</p>
+          <p className="text-2xl font-semibold">{names.join(', ')}</p>
         </div>
 
         <div className="space-y-2">
