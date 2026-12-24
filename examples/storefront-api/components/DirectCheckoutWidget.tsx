@@ -3,6 +3,7 @@
 import { useRef } from "react";
 import type { Collection, Shop } from "../lib/fourthwall";
 import { DirectCheckoutCard } from "./DirectCheckoutCard";
+import { EmptyWidget } from "./EmptyWidget";
 
 function Chevron({ dir }: { dir: "left" | "right" }) {
   return (
@@ -22,8 +23,16 @@ function Chevron({ dir }: { dir: "left" | "right" }) {
  * A second embed variant with no cart or checkout button: each card's button
  * sends the buyer straight to Fourthwall's hosted checkout in a new tab.
  */
-export function DirectCheckoutWidget({ collection, shop }: { collection: Collection; shop: Shop }) {
+export function DirectCheckoutWidget({
+  collection,
+  shop,
+}: {
+  collection: Collection | null;
+  shop: Shop;
+}) {
   const trackRef = useRef<HTMLDivElement>(null);
+
+  if (!collection?.products.length) return <EmptyWidget />;
 
   function scrollBy(direction: 1 | -1) {
     const track = trackRef.current;

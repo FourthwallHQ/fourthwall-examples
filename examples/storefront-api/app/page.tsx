@@ -21,19 +21,18 @@ async function load(): Promise<{ shop: Shop; collection: Collection | null } | n
 
 export default async function LinkPage() {
   const data = await load();
-  const collection = data?.collection;
 
   return (
     // The host "link in bio" page — profile and links live out here, around the embeds.
     <main className="mx-auto flex min-h-screen w-full max-w-md flex-col gap-6 px-5 py-12">
       <ProfileHeader profile={profile} />
 
-      {collection && collection.products.length > 0 && (
+      {data && (
         <>
           {/* Version 1 — cart + checkout */}
-          <EmbedWidget collection={collection} />
+          <EmbedWidget collection={data.collection} />
           {/* Version 2 — no cart; each card links straight to hosted checkout */}
-          <DirectCheckoutWidget collection={collection} shop={data!.shop} />
+          <DirectCheckoutWidget collection={data.collection} shop={data.shop} />
         </>
       )}
 
