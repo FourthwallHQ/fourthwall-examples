@@ -1,6 +1,6 @@
 /**
  * The Fourthwall Platform API client. This is the ONLY module that reads
- * `FOURTHWALL_APP_SECRET` (inside the OAuth token exchange).
+ * `FOURTHWALL_APP_SECRET` (inside the token request).
  *
  * Mirrors the real Twitch gifting flow: the server mints a draw on each gift
  * purchase (delivered via the `GIFT_PURCHASE` webhook) and this app only reads
@@ -8,9 +8,6 @@
  * webhook subscriptions — it never creates a giveaway. Kept thin so a contract
  * change is a one-file edit.
  */
-
-/** The OAuth scopes this example requests. */
-export const SCOPES = 'giveaway_write webhook_write offer_read';
 
 export interface Product {
   /**
@@ -42,38 +39,38 @@ async function ensureOk(res: Response, what: string): Promise<Response> {
   return res;
 }
 
+export interface Tokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number; // epoch ms, for the access token
+}
+
 /**
- * Exchange the OAuth `?code` for an access token. Reads the server-only client
- * secret; never returns it to the caller.
+ * Exchange the OAuth `?code`, or later a refresh token, for tokens. Reads the
+ * server-only client secret; never returns it to the caller.
  */
-export async function exchangeToken(
-  code: string,
-  redirectUri: string,
-): Promise<{ accessToken: string; expiresIn: number }> {
+export async function requestTokens(grant: Record<string, string>): Promise<Tokens> {
   const appId = process.env.NEXT_PUBLIC_FOURTHWALL_APP_ID;
   const secret = process.env.FOURTHWALL_APP_SECRET;
   if (!appId) throw new Error('NEXT_PUBLIC_FOURTHWALL_APP_ID is not set');
   if (!secret) throw new Error('FOURTHWALL_APP_SECRET is not set');
 
-  const body = new URLSearchParams({
-    client_id: appId,
-    client_secret: secret,
-    redirect_uri: redirectUri,
-    grant_type: 'authorization_code',
-    scope: SCOPES,
-    code,
+  const res = await fetch(`${apiUrl()}/open-api/v1.0/platform/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: appId, client_secret: secret, ...grant }).toString(),
+    signal: AbortSignal.timeout(10_000),
   });
-
-  const res = await ensureOk(
-    await fetch(`${apiUrl()}/open-api/v1.0/platform/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    }),
-    'Token exchange',
-  );
-  const data = (await res.json()) as { access_token: string; expires_in: number };
-  return { accessToken: data.access_token, expiresIn: data.expires_in };
+  const data = await res.json().catch(() => ({}));
+  if (!data.access_token) {
+    const advice = res.status === 400 ? ' Install the app again from your Fourthwall dashboard.' : '';
+    throw new Error(`Token request failed (${res.status} ${data.error}).${advice}`);
+  }
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token ?? grant.refresh_token,
+    expiresAt: Date.now() + data.expires_in * 1000,
+  };
 }
 
 /** Resolve the connected shop (and its `shopId`). */
@@ -187,7 +184,7 @@ interface RawStreamingStatus {
   services?: Array<{ status?: 'ONLINE' | 'OFFLINE' }>;
 }
 
-/** Read whether the shop is currently live. Requires `giveaway_write` (GIFTING). */
+/** Read whether the shop is currently live. Requires `giveaway_read`. */
 export async function getStreamingStatus(accessToken: string): Promise<StreamingStatus> {
   const res = await ensureOk(
     await fetch(`${apiUrl()}/open-api/v1.0/streaming`, {

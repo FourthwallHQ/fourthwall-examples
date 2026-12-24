@@ -1,4 +1,4 @@
-import { getConnection } from '@/lib/store';
+import { getAccessToken, getConnection } from '@/lib/store';
 import { getVerifiedShopId } from '@/lib/embeddedSettings';
 import { getGiftingConfig, listProducts } from '@/lib/fourthwall';
 
@@ -29,9 +29,10 @@ export async function GET(request: Request) {
   };
 
   try {
+    const accessToken = await getAccessToken(connection);
     const [products, config] = await Promise.all([
-      listProducts(connection.accessToken),
-      getGiftingConfig(connection.accessToken),
+      listProducts(accessToken),
+      getGiftingConfig(accessToken),
     ]);
     connection.entryTimeLimitSeconds = config.entryTimeLimitSeconds;
     return Response.json({ ...base, products, config });

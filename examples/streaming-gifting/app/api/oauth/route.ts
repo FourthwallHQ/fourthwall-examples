@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { createWebhook, deleteWebhook, exchangeToken, getCurrentShop } from '@/lib/fourthwall';
+import { createWebhook, deleteWebhook, getCurrentShop, requestTokens } from '@/lib/fourthwall';
 import { idleDraw } from '@/lib/draw';
 import { getConnection, setConnection } from '@/lib/store';
 
@@ -42,7 +42,12 @@ export async function GET(request: Request): Promise<Response> {
   if (!code) return fail('missing_code');
 
   try {
-    const { accessToken } = await exchangeToken(code, `${baseUrl}/oauth`);
+    const tokens = await requestTokens({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: `${baseUrl}/oauth`,
+    });
+    const { accessToken } = tokens;
     const shop = await getCurrentShop(accessToken);
 
     // Best-effort teardown of a previous install's subscriptions so a re-install
@@ -75,7 +80,7 @@ export async function GET(request: Request): Promise<Response> {
     setConnection({
       shopId: shop.id,
       domain: shop.domain,
-      accessToken,
+      tokens,
       webhookIds,
       draw: idleDraw(),
     });

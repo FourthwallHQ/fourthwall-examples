@@ -1,4 +1,4 @@
-import { getConnection } from '@/lib/store';
+import { getAccessToken, getConnection } from '@/lib/store';
 import { getVerifiedShopId } from '@/lib/embeddedSettings';
 import { getStreamingStatus, startStreaming, endStreaming } from '@/lib/fourthwall';
 
@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    return Response.json(await getStreamingStatus(connection.accessToken));
+    return Response.json(await getStreamingStatus(await getAccessToken(connection)));
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to read streaming status';
     return Response.json({ error: message }, { status: 502 });
@@ -41,8 +41,8 @@ export async function POST(request: Request) {
 
   const { live } = (await request.json()) as { live: boolean };
   try {
-    if (live) await startStreaming(connection.accessToken);
-    else await endStreaming(connection.accessToken);
+    if (live) await startStreaming(await getAccessToken(connection));
+    else await endStreaming(await getAccessToken(connection));
     return Response.json({ live });
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to update streaming status';

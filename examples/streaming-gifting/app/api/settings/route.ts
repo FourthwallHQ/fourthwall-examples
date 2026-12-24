@@ -1,4 +1,4 @@
-import { getConnection } from '@/lib/store';
+import { getAccessToken, getConnection } from '@/lib/store';
 import { getVerifiedShopId } from '@/lib/embeddedSettings';
 import { updateGiftingConfig, type GiftingConfigUpdate } from '@/lib/fourthwall';
 
@@ -21,7 +21,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json()) as GiftingConfigUpdate;
   try {
-    const config = await updateGiftingConfig(connection.accessToken, body);
+    const config = await updateGiftingConfig(await getAccessToken(connection), body);
     connection.entryTimeLimitSeconds = config.entryTimeLimitSeconds;
     return Response.json(config);
   } catch (error) {
