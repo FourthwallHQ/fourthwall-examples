@@ -25,7 +25,8 @@ produces it.
 
 - `GET /v1/shop` — shop name + public domain (used to build checkout links)
 - `GET /v1/collections` — to pick the featured collection
-- `GET /v1/collections/{slug}/products` — the products in the carousel
+- `GET /v1/collections/{slug}/products` — the products in the carousel (bundles
+  and products without variants are skipped)
 - `POST /v1/carts` — create a cart at checkout time (cart variant)
 
 ## Setup
