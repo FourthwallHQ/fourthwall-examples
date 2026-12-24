@@ -36,15 +36,11 @@ function colorAndSize(variant: Variant): string {
   return [colorName(variant), sizeName(variant)].filter(Boolean).join(" · ");
 }
 
-/** "Black · S", or the variant's name, or both when another variant could read the same. */
+/** "Black · S", or the variant's name. Both for every variant when two would read the same. */
 export function variantLabel({ variants }: Product, variant: Variant): string {
   const short = (v: Variant) => colorAndSize(v) || shown(v.name);
-  const full = (v: Variant) => [colorAndSize(v), shown(v.name)].filter(Boolean).join(" · ");
-  const label = short(variant);
-  const isUnique = variants.every(
-    (v) => v.id === variant.id || (short(v) !== label && full(v) !== label),
-  );
-  return isUnique ? label : full(variant);
+  if (new Set(variants.map(short)).size === variants.length) return short(variant);
+  return [colorAndSize(variant), shown(variant.name)].filter(Boolean).join(" · ");
 }
 
 /** Whether picking a color and then a size always leads to exactly one variant or none. */

@@ -50,7 +50,10 @@ export function VariantPicker({
         label: variantLabel(product, v),
         variant: isAvailable(product, v) ? v : undefined,
       }));
-  const isSizeChoice = options.every((o) => sizes.includes(o.label));
+
+  let prompt = "Select an option";
+  if (colors.length > 1) prompt = "Select a color and size";
+  else if (options.every((o) => sizes.includes(o.label))) prompt = "Select a size";
 
   return (
     <div className="absolute inset-0 z-20 flex flex-col bg-card/95 p-4 backdrop-blur-sm">
@@ -70,8 +73,11 @@ export function VariantPicker({
 
       {/* The padding keeps the ring around the selected color from being cut off. */}
       <div className="-mx-1 mt-2 min-h-0 flex-1 overflow-y-auto p-1">
+        <p className="text-xs font-medium text-muted-foreground">
+          {prompt} {purpose}
+        </p>
         {colors.length > 1 && (
-          <div className="mb-3 flex flex-wrap gap-1.5">
+          <div className="mb-3 mt-1.5 flex flex-wrap gap-1.5">
             {colors.map((name) => {
               const buyable = available.some((v) => colorName(v) === name);
               const swatch = variants.find((v) => colorName(v) === name)?.attributes.color?.swatch;
@@ -97,9 +103,6 @@ export function VariantPicker({
           </div>
         )}
 
-        <p className="text-xs font-medium text-muted-foreground">
-          {isSizeChoice ? "Select a size" : "Select an option"} {purpose}
-        </p>
         <div className="mt-1.5 flex flex-wrap gap-1.5">
           {options.map(({ id, label, variant }) => (
             <button
