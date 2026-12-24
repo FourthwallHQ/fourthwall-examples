@@ -17,8 +17,6 @@ export async function fourthwallOAuth(props: {
     code,
   });
 
-  console.log('formData', formData.toString())
-
   const response = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: {
