@@ -1,3 +1,16 @@
+// Errors include only the API's short error code, because the rest of a response can contain a credential.
+async function readJson(response: Response, what: string, errorField: 'error' | 'code') {
+  const body = await response.json().catch(() => null);
+  if (!response.ok) {
+    const reason = typeof body?.[errorField] === 'string' ? ` (${body[errorField]})` : '';
+    throw new Error(`Failed to get ${what}: HTTP ${response.status}${reason}`)
+  }
+  if (!body) {
+    throw new Error(`Failed to get ${what}: the response is not valid JSON`)
+  }
+  return body;
+}
+
 export async function fourthwallOAuth(props: {
   appId: string,
   clientSecret: string,
@@ -17,8 +30,6 @@ export async function fourthwallOAuth(props: {
     code,
   });
 
-  console.log('formData', formData.toString())
-
   const response = await fetch(TOKEN_URL, {
     method: 'POST',
     headers: {
@@ -27,12 +38,7 @@ export async function fourthwallOAuth(props: {
     body: formData.toString(),
   });
 
-  if (!response.ok) {
-    const errorMsg = await response.text();
-    throw new Error(`Failed to get access token: ${errorMsg}`)
-  }
-
-  const data = await response.json();
+  const data = await readJson(response, 'access token', 'error');
   const { access_token, expires_in } = data;
 
   // 2. Get basic shop info
@@ -42,11 +48,7 @@ export async function fourthwallOAuth(props: {
     },
   });
 
-  if (!shopIdResponse.ok) {
-    throw new Error(`Failed to get shop id: ${await shopIdResponse.text()}`)
-  }
-
-  const shopId = await shopIdResponse.json();
+  const shopId = await readJson(shopIdResponse, 'shop id', 'code');
   const { id: shop_id, domain } = shopId;
 
   const publicTokenResponse = await fetch(`${apiUrl}/open-api/v1.0/public-token`, {
@@ -56,11 +58,7 @@ export async function fourthwallOAuth(props: {
     },
   });
 
-  if (!publicTokenResponse.ok) {
-    throw new Error(`Failed to get public token: ${await publicTokenResponse.text()}`)
-  }
-
-  const { token } = await publicTokenResponse.json();
+  const { token } = await readJson(publicTokenResponse, 'public token', 'code');
 
   return new Response(JSON.stringify({
     shop_id,

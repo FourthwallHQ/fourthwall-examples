@@ -23,7 +23,7 @@ export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
   const code = searchParams.get('code')
   if (!code) {
-    return new Response(JSON.stringify({ error: `No code provided ${request.url}` }), {
+    return new Response(JSON.stringify({ error: 'No code provided' }), {
       status: 400,
     });
   }

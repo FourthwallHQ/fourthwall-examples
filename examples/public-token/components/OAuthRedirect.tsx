@@ -1,6 +1,6 @@
 import RedirectTimer from "./RedirectTimer";
 import { useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 export function OAuthRedirect({ 
   authEndpoint, 
@@ -11,6 +11,7 @@ export function OAuthRedirect({
   const searchParams = useSearchParams()
   const [data, setData] = useState<{shop_id: string, domain: string} | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const started = useRef(false)
 
   const getData = useCallback(async () => {
     const code = searchParams.get('code')
@@ -26,6 +27,9 @@ export function OAuthRedirect({
   }, [searchParams])
 
   useEffect(() => {
+    // An authorization code works once, and Strict Mode runs effects twice in development.
+    if (started.current) return;
+    started.current = true;
     async function fetchData() {
       const d = await getData()
       setData(d)
