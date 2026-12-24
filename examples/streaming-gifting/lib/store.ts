@@ -1,23 +1,25 @@
 /**
- * The in-memory store. Holds, per connected shop: the access token, the webhook
- * subscription ids, the last-known entry-window length (cached from the gifting
- * config so the webhook handler can size the window without a round-trip), and the
- * current `Draw`. Everything resets on restart — no database, by design.
+ * The in-memory store. Holds, per connected shop: the tokens, the webhook
+ * subscription ids, and the current `Draw`. Everything resets on restart — no
+ * database, by design.
  *
  * Stashed on `globalThis` so it survives Next.js dev hot-reloads (the same
  * primitive the alerts example uses for its in-memory state).
  */
 import type { Draw } from './draw';
+import { requestTokens, type Tokens } from './fourthwall';
 
 export interface Connection {
   shopId: string;
   domain?: string;
-  accessToken: string;
+  tokens: Tokens;
+  /** The token renewal in progress, if any. */
+  renewal?: Promise<void>;
   /** The registered webhook subscription ids (deleted on disconnect). */
   webhookIds: string[];
-  /** Entry window seconds, cached from the gifting config (read on settings load/save). */
-  entryTimeLimitSeconds?: number;
   draw: Draw;
+  /** The ID of every draw we got, so a repeated webhook delivery is ignored. */
+  seenDraws: Set<string>;
   /** Non-serialized: the current draw's auto-close timer. */
   timer?: ReturnType<typeof setTimeout>;
 }
@@ -37,6 +39,30 @@ export function setConnection(connection: Connection): void {
   connections.set(connection.shopId, connection);
 }
 
+async function renewTokens(connection: Connection): Promise<void> {
+  const refresh_token = connection.tokens.refreshToken;
+  try {
+    connection.tokens = await requestTokens({ grant_type: 'refresh_token', refresh_token });
+  } finally {
+    connection.renewal = undefined;
+  }
+}
+
+/**
+ * The access token for every API call. A renewal starts shortly before it expires, and
+ * calls use the current token until then. Calls at the same time share one renewal,
+ * because a refresh token may work only once.
+ */
+export async function getAccessToken(connection: Connection): Promise<string> {
+  const timeLeft = connection.tokens.expiresAt - Date.now();
+  if (timeLeft < 30_000 && !connection.renewal) {
+    connection.renewal = renewTokens(connection);
+    connection.renewal.catch(() => {}); // only matters once the current token has expired
+  }
+  if (timeLeft <= 0) await connection.renewal;
+  return connection.tokens.accessToken;
+}
+
 /** Forget a shop (on uninstall). Clears any pending auto-close timer first. */
 export function removeConnection(shopId: string): void {
   const connection = connections.get(shopId);
@@ -46,11 +72,6 @@ export function removeConnection(shopId: string): void {
 
 export function allConnections(): Connection[] {
   return [...connections.values()];
-}
-
-/** The single connected shop, for the demo's one-shop happy path. */
-export function firstConnection(): Connection | undefined {
-  return connections.values().next().value;
 }
 
 /** The connection (if any) that currently has an open draw collecting entries. */

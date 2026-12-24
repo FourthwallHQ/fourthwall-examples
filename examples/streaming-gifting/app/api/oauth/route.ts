@@ -1,14 +1,14 @@
 import { NextResponse } from 'next/server';
-import { createWebhook, deleteWebhook, exchangeToken, getCurrentShop } from '@/lib/fourthwall';
+import { createWebhook, deleteWebhook, getCurrentShop, requestTokens } from '@/lib/fourthwall';
 import { idleDraw } from '@/lib/draw';
 import { getConnection, setConnection } from '@/lib/store';
 
 export const dynamic = 'force-dynamic';
 
-// GIFT_PURCHASE is the purchase trigger that opens a draw; PLATFORM_APP_DISCONNECTED
+// GIFT_DRAW_STARTED (a purchase or a redo) opens a draw; PLATFORM_APP_DISCONNECTED
 // rides the same receiver so the app learns when the creator uninstalls (and forgets
 // their row). Both are handled in `app/api/webhooks/route.ts`.
-const WEBHOOK_TYPES = ['GIFT_PURCHASE', 'PLATFORM_APP_DISCONNECTED'];
+const WEBHOOK_TYPES = ['GIFT_DRAW_STARTED', 'PLATFORM_APP_DISCONNECTED'];
 
 /**
  * GET /api/oauth — the install callback.
@@ -16,7 +16,7 @@ const WEBHOOK_TYPES = ['GIFT_PURCHASE', 'PLATFORM_APP_DISCONNECTED'];
  * In an embed-first app, this runs once when the creator installs the platform
  * app (Fourthwall redirects here with ?code). We exchange the code for a token,
  * resolve the shop, pull the product list (for prize selection), tear down any
- * webhooks a prior install left, register the purchase + disconnect webhooks, and
+ * webhooks a prior install left, register the draw + disconnect webhooks, and
  * store the connection in memory — then hand the browser to /installed. After
  * this the creator manages the app from Fourthwall's embedded settings page;
  * there is no in-app connect button. On success we hand the creator back to the
@@ -42,7 +42,12 @@ export async function GET(request: Request): Promise<Response> {
   if (!code) return fail('missing_code');
 
   try {
-    const { accessToken } = await exchangeToken(code, `${baseUrl}/oauth`);
+    const tokens = await requestTokens({
+      grant_type: 'authorization_code',
+      code,
+      redirect_uri: `${baseUrl}/oauth`,
+    });
+    const { accessToken } = tokens;
     const shop = await getCurrentShop(accessToken);
 
     // Best-effort teardown of a previous install's subscriptions so a re-install
@@ -69,15 +74,19 @@ export async function GET(request: Request): Promise<Response> {
       );
       webhookIds.push(webhook.id);
     } catch (error) {
-      console.warn('Webhook registration failed (no gift-purchase draws until re-registered).', error);
+      console.warn('Webhook registration failed (no draws until re-registered).', error);
     }
 
+    const current = getConnection(shop.id);
     setConnection({
       shopId: shop.id,
       domain: shop.domain,
-      accessToken,
+      tokens,
       webhookIds,
-      draw: idleDraw(),
+      // A reinstall keeps the current draw: its winners may still have to be sent.
+      draw: current?.draw ?? idleDraw(),
+      seenDraws: current?.seenDraws ?? new Set(),
+      timer: current?.timer,
     });
 
     // Hand the creator back to Fourthwall — the app's page in the dashboard,

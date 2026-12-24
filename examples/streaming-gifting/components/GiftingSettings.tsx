@@ -33,8 +33,8 @@ export function GiftingSettings({ auth, products, initial, onSaved }: GiftingSet
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // Another integration already owns the shop's single gifting slot — the write
-  // would be rejected server-side by the one-platform-per-shop mutex.
+  // Another integration already owns the shop's single gifting slot — saving would
+  // take it over, so this page doesn't. An app that does should ask the creator first.
   const conflicted = initial.platform === 'TWITCH' || initial.platform === 'STREAMELEMENTS';
 
   function buildShipping(): ShippingPolicy {
@@ -108,8 +108,8 @@ export function GiftingSettings({ auth, products, initial, onSaved }: GiftingSet
       <div className="space-y-5">
         {conflicted && (
           <Alert appearance="alert" title={`Another platform owns gifting (${initial.platform})`}>
-            This shop’s gifting slot is held by {initial.platform}. Switch it to this app in Fourthwall
-            before saving — the write is blocked while another platform owns the slot.
+            Saving here would take this shop’s gifting over from {initial.platform}, so it’s turned
+            off.
           </Alert>
         )}
         {saved && (

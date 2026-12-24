@@ -1,4 +1,4 @@
-import { getConnection } from '@/lib/store';
+import { getAccessToken, getConnection } from '@/lib/store';
 import { getVerifiedShopId } from '@/lib/embeddedSettings';
 import { updateGiftingConfig, type GiftingConfigUpdate } from '@/lib/fourthwall';
 
@@ -8,7 +8,7 @@ export const dynamic = 'force-dynamic';
  * Save the shop's gifting rules through the public gifting-config API: the master
  * flag, entry time limit (20–180s), shipping policy, and giftable-products policy.
  * Authenticated by the signed embedded-settings params. Returns the saved config
- * (the server echoes the read-only `platform` slot) and caches the window length.
+ * (the server echoes the read-only `platform` slot).
  */
 export async function POST(request: Request) {
   const verified = getVerifiedShopId(request);
@@ -21,8 +21,7 @@ export async function POST(request: Request) {
 
   const body = (await request.json()) as GiftingConfigUpdate;
   try {
-    const config = await updateGiftingConfig(connection.accessToken, body);
-    connection.entryTimeLimitSeconds = config.entryTimeLimitSeconds;
+    const config = await updateGiftingConfig(await getAccessToken(connection), body);
     return Response.json(config);
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Failed to save settings';

@@ -32,12 +32,13 @@ function userIdFor(userName: string): string {
  * `?user=` query param, so you can be *any* username — and open several tabs with
  * different `?user=` values to populate a draw with distinct entrants. POSTs
  * `/api/chat`, where `!enter` adds the sender to the open draw's participant set.
+ * The user ID is made up, unless you add your real Twitch user ID as `&id=`.
  */
 function ChatComposerInner() {
   const params = useSearchParams();
   const queryUser = (params.get('user') ?? '').trim();
   const userName = queryUser || 'guest';
-  const userId = userIdFor(userName);
+  const userId = params.get('id') || userIdFor(userName);
 
   const [text, setText] = useState('!enter');
   const [sending, setSending] = useState(false);

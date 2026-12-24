@@ -1,16 +1,14 @@
 /**
  * The Fourthwall Platform API client. This is the ONLY module that reads
- * `FOURTHWALL_APP_SECRET` (inside the OAuth token exchange).
+ * `FOURTHWALL_APP_SECRET` (inside the token request).
  *
- * Mirrors the real Twitch gifting flow: the server mints a draw on each gift
- * purchase (delivered via the `GIFT_PURCHASE` webhook) and this app only reads
+ * Mirrors the real Twitch gifting flow: Fourthwall starts a draw on each purchase
+ * or redo (delivered via the `GIFT_DRAW_STARTED` webhook) and this app only reads
  * the gifting rules, finishes the draw with the picked winners, and manages its
  * webhook subscriptions — it never creates a giveaway. Kept thin so a contract
  * change is a one-file edit.
  */
-
-/** The OAuth scopes this example requests. */
-export const SCOPES = 'giveaway_write webhook_write offer_read';
+import type { Participant } from './draw';
 
 export interface Product {
   /**
@@ -42,38 +40,38 @@ async function ensureOk(res: Response, what: string): Promise<Response> {
   return res;
 }
 
+export interface Tokens {
+  accessToken: string;
+  refreshToken: string;
+  expiresAt: number; // epoch ms, for the access token
+}
+
 /**
- * Exchange the OAuth `?code` for an access token. Reads the server-only client
- * secret; never returns it to the caller.
+ * Exchange the OAuth `?code`, or later a refresh token, for tokens. Reads the
+ * server-only client secret; never returns it to the caller.
  */
-export async function exchangeToken(
-  code: string,
-  redirectUri: string,
-): Promise<{ accessToken: string; expiresIn: number }> {
+export async function requestTokens(grant: Record<string, string>): Promise<Tokens> {
   const appId = process.env.NEXT_PUBLIC_FOURTHWALL_APP_ID;
   const secret = process.env.FOURTHWALL_APP_SECRET;
   if (!appId) throw new Error('NEXT_PUBLIC_FOURTHWALL_APP_ID is not set');
   if (!secret) throw new Error('FOURTHWALL_APP_SECRET is not set');
 
-  const body = new URLSearchParams({
-    client_id: appId,
-    client_secret: secret,
-    redirect_uri: redirectUri,
-    grant_type: 'authorization_code',
-    scope: SCOPES,
-    code,
+  const res = await fetch(`${apiUrl()}/open-api/v1.0/platform/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: appId, client_secret: secret, ...grant }).toString(),
+    signal: AbortSignal.timeout(10_000),
   });
-
-  const res = await ensureOk(
-    await fetch(`${apiUrl()}/open-api/v1.0/platform/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    }),
-    'Token exchange',
-  );
-  const data = (await res.json()) as { access_token: string; expires_in: number };
-  return { accessToken: data.access_token, expiresIn: data.expires_in };
+  const data = await res.json().catch(() => ({}));
+  if (!data.access_token) {
+    const advice = res.status === 400 ? ' Install the app again from your Fourthwall dashboard.' : '';
+    throw new Error(`Token request failed (${res.status} ${data.error}).${advice}`);
+  }
+  return {
+    accessToken: data.access_token,
+    refreshToken: data.refresh_token ?? grant.refresh_token,
+    expiresAt: Date.now() + data.expires_in * 1000,
+  };
 }
 
 /** Resolve the connected shop (and its `shopId`). */
@@ -126,9 +124,8 @@ export interface GiftingConfig {
   shipping: ShippingPolicy;
   products: ProductsPolicy;
   /**
-   * Read-only. The platform owning the shop's single gifting slot —
-   * `TWITCH`/`STREAMELEMENTS` means another integration owns it and the write
-   * would be blocked; an Open API app operates on `OPEN_API`.
+   * Read-only. The platform owning the shop's single gifting slot. An app has
+   * `OPEN_API`; `TWITCH`/`STREAMELEMENTS` means another integration owns it.
    */
   platform: 'TWITCH' | 'STREAMELEMENTS' | 'OPEN_API' | 'NOT_SELECTED';
 }
@@ -148,9 +145,10 @@ export async function getGiftingConfig(accessToken: string): Promise<GiftingConf
 }
 
 /**
- * Write the gifting rules. Operates on the shop's OPEN_API slot (the server keeps
- * the one-platform-per-shop mutex) and applies the same 20–180s / policy
- * validation the Twitch settings UI enforces. Requires `giveaway_write`.
+ * Write the gifting rules. If another integration owns the gifting slot, this takes
+ * it over (or fails while the shop is live), so ask the creator first. Applies the
+ * same 20–180s / policy validation the Twitch settings UI enforces. Requires
+ * `giveaway_write`.
  */
 export async function updateGiftingConfig(
   accessToken: string,
@@ -170,14 +168,10 @@ export async function updateGiftingConfig(
 /**
  * The shop's live streaming status, as the public `/streaming` surface exposes it.
  *
- * The gift offer only appears on the storefront *while the shop is live* — the
- * checkout's giveaway gate calls `isStreamLive`. For an `OPEN_API` gifting app
- * that gate reads the `TWITCH` carrier's online flag, so this is the lever that
- * makes a gift purchasable.
- *
- * In a real integration the creator's streaming platform (Twitch EventSub, etc.)
- * drives this and the gifting app never touches it. This example exposes a manual
- * toggle purely so the gift-while-live flow is exercisable without a live stream.
+ * The gift offer only appears on the storefront *while the shop is live*. An app that
+ * owns the gifting slot must set this itself: start streaming when the creator's
+ * stream starts, and end it when the stream ends. Until then, nobody can buy a gift.
+ * This example has a manual toggle in place of that.
  */
 export interface StreamingStatus {
   live: boolean;
@@ -187,7 +181,7 @@ interface RawStreamingStatus {
   services?: Array<{ status?: 'ONLINE' | 'OFFLINE' }>;
 }
 
-/** Read whether the shop is currently live. Requires `giveaway_write` (GIFTING). */
+/** Read whether the shop is currently live. Requires `giveaway_read`. */
 export async function getStreamingStatus(accessToken: string): Promise<StreamingStatus> {
   const res = await ensureOk(
     await fetch(`${apiUrl()}/open-api/v1.0/streaming`, {
@@ -236,8 +230,44 @@ export async function endStreaming(accessToken: string): Promise<void> {
   );
 }
 
+/** The `GIFT_DRAW_STARTED` data and the finish reply, trimmed to what we use. */
+export interface GiftDraw {
+  id: string;
+  offer: { name: string };
+  username?: string; // supporter who funded the gift
+  /** One entry per gift. Every winner has the same `redeemUri`. */
+  gifts: Array<{ winner?: { username?: string; redeemUri: string } }>;
+  createdAt: string;
+  durationSeconds: number; // how long viewers can enter
+}
+
 /**
- * Register a purchase-webhook subscription pointed at this app. Returns the
+ * Finish a draw with the winners we picked, at most one per gift. Fourthwall takes
+ * the call until a minute after the entry time. Requires `giveaway_write`.
+ */
+export async function finishGiftDraw(
+  accessToken: string,
+  drawId: string,
+  winners: Participant[],
+): Promise<GiftDraw> {
+  const url = `${apiUrl()}/open-api/v1.0/gifting/draw/${encodeURIComponent(drawId)}`;
+  const headers = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' };
+  const signal = AbortSignal.timeout(10_000); // leaves time to try again
+  const body = JSON.stringify({ participants: winners.map((w) => ({ service: 'TWITCH', ...w })) });
+
+  let res = await fetch(`${url}/finish`, { method: 'PUT', headers, body, signal });
+  let reply = await res.json().catch(() => ({}));
+  if (reply.code === 'GIVEAWAY_DRAW_ALREADY_FINISHED') {
+    // Too late, or an earlier try worked and its reply got lost. The draw itself says which.
+    res = await fetch(url, { headers, signal }); // requires `giveaway_read`
+    reply = await res.json().catch(() => ({}));
+  }
+  if (!res.ok) throw new Error(`Finish draw failed (${res.status} ${reply.code}).`);
+  return reply;
+}
+
+/**
+ * Register a webhook subscription pointed at this app. Returns the
  * subscription `id` (kept so we can delete it on disconnect). Inbound events are
  * verified with the app's HMAC key (see `lib/hmac.ts`), not a per-subscription
  * secret. Requires `webhook_write`.

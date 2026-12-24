@@ -19,8 +19,7 @@ export default function MockChatPage() {
 
       <Alert appearance="brand" title="This is the swappable seam">
         Entry collection is isolated here. Replace this surface with Twitch EventSub, Discord, or a
-        web form — the only contract with Fourthwall is the participant list handed to Finish
-        Giveaway.
+        web form — the only contract with Fourthwall is the list of winners that finishes the draw.
       </Alert>
 
       <ChatComposer />

@@ -8,7 +8,7 @@ import { GiftingSettings } from '@/components/GiftingSettings';
 import { DrawPanel } from '@/components/DrawPanel';
 import { WinnerPanel } from '@/components/WinnerPanel';
 import { useDrawStream } from '@/lib/useDrawStream';
-import { idleDraw, type Draw } from '@/lib/draw';
+import type { Draw } from '@/lib/draw';
 import type { GiftingConfig, Product } from '@/lib/fourthwall';
 import type { EmbeddedAuth } from '@/lib/embeddedSettings';
 
@@ -79,21 +79,21 @@ export function Controls({ auth }: { auth: EmbeddedAuth }) {
     );
   }
 
-  const draw = liveDraw ?? snapshot.draw ?? idleDraw();
+  const draw = liveDraw ?? snapshot.draw;
 
   return (
     <div className="space-y-8">
       {snapshot.webhooksActive === false && (
-        <Alert appearance="alert" title="Gift-purchase webhook not registered">
-          This app couldn’t register the <code className="font-mono">GIFT_PURCHASE</code> webhook, so
-          no draws will open. Reinstall from your Fourthwall dashboard to re-register it.
+        <Alert appearance="alert" title="Gift-draw webhook not registered">
+          This app couldn’t register the <code className="font-mono">GIFT_DRAW_STARTED</code> webhook,
+          so no draws will open. Reinstall from your Fourthwall dashboard to re-register it.
         </Alert>
       )}
 
       {snapshot.error && (
         <Alert appearance="critical" title="Couldn’t load gifting settings">
           {snapshot.error} — check the app has the <code className="font-mono">offer_read</code> +{' '}
-          <code className="font-mono">giveaway_write</code> scopes and the gifting-config endpoint is
+          <code className="font-mono">giveaway_read</code> scopes and the gifting-config endpoint is
           available.
         </Alert>
       )}
@@ -109,9 +109,9 @@ export function Controls({ auth }: { auth: EmbeddedAuth }) {
         />
       )}
 
-      <DrawPanel auth={auth} draw={draw} />
+      {draw && <DrawPanel key={draw.id} auth={auth} draw={draw} />}
 
-      {draw.status === 'finished' && <WinnerPanel draw={draw} />}
+      {draw?.status === 'finished' && <WinnerPanel draw={draw} />}
 
       <p className="text-sm text-muted-foreground">
         Entries come from chat. This example uses a{' '}

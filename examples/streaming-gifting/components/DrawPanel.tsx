@@ -9,12 +9,18 @@ import type { EmbeddedAuth } from '@/lib/embeddedSettings';
 const STATUS_LABEL: Record<Draw['status'], string> = {
   idle: 'Waiting',
   open: 'Open',
+  sending: 'Sending winners',
+  failed: 'Not finished',
+  ended: 'Ended without winners',
   finished: 'Finished',
 };
 
 const STATUS_APPEARANCE: Record<Draw['status'], TagProps['appearance']> = {
   idle: 'neutral',
   open: 'success',
+  sending: 'neutral',
+  failed: 'critical',
+  ended: 'alert',
   finished: 'brand',
 };
 
@@ -29,8 +35,8 @@ function Stat({ label, value }: { label: string; value: string }) {
 
 /**
  * Live draw state — status, entrant count, countdown, and the chat announcement.
- * Draws open automatically when a gift is purchased (the GIFT_PURCHASE webhook);
- * "Draw now" just closes the window early (POST `/api/draw/finish`).
+ * Draws open automatically (the GIFT_DRAW_STARTED webhook); "Draw now" just closes
+ * the window early, and "Send again" retries a failed finish (POST `/api/draw/finish`).
  */
 export function DrawPanel({ auth, draw }: { auth: EmbeddedAuth; draw: Draw }) {
   const [busy, setBusy] = useState(false);
@@ -56,7 +62,10 @@ export function DrawPanel({ auth, draw }: { auth: EmbeddedAuth; draw: Draw }) {
         hmac: auth.hmac,
         timestamp: auth.timestamp,
       }).toString();
-      const res = await fetch(`/api/draw/finish?${signed}`, { method: 'POST' });
+      const res = await fetch(`/api/draw/finish?${signed}`, {
+        method: 'POST',
+        body: JSON.stringify({ drawId: draw.id }),
+      });
       if (!res.ok) {
         throw new Error(((await res.json()) as { error?: string }).error ?? 'Failed to draw');
       }
@@ -80,17 +89,22 @@ export function DrawPanel({ auth, draw }: { auth: EmbeddedAuth; draw: Draw }) {
       description={description}
       aside={<Tag appearance={STATUS_APPEARANCE[draw.status]}>{STATUS_LABEL[draw.status]}</Tag>}
       footer={
-        draw.status === 'open' ? (
+        draw.status === 'open' || draw.status === 'failed' ? (
           <Button appearance="primary" loading={busy} onClick={drawNow}>
-            Draw now
+            {draw.status === 'open' ? 'Draw now' : 'Send again'}
           </Button>
         ) : null
       }
     >
       <div className="space-y-4">
-        {error && (
-          <Alert appearance="critical" title="Something went wrong">
-            {error}
+        {(error || draw.status === 'failed') && (
+          <Alert appearance="critical" title="Couldn’t finish the draw">
+            {error} {draw.status === 'failed' && '“Send again” sends the same winners.'}
+          </Alert>
+        )}
+        {draw.status === 'ended' && (
+          <Alert appearance="alert" title="The draw already ended">
+            Fourthwall didn’t get the winners in time, so nobody won. You can redo the draw.
           </Alert>
         )}
         {draw.announcement && draw.status === 'open' && (
