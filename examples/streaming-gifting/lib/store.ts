@@ -50,16 +50,17 @@ async function renewTokens(connection: Connection): Promise<void> {
 
 /**
  * The access token for every API call. A renewal starts shortly before it expires, and
- * calls use the current token until then. Calls at the same time share one renewal,
- * because a refresh token may work only once.
+ * calls use the current token until its last seconds, then wait for the new one. Calls
+ * at the same time share one renewal, because a refresh token may work only once.
  */
 export async function getAccessToken(connection: Connection): Promise<string> {
   const timeLeft = connection.tokens.expiresAt - Date.now();
   if (timeLeft < 30_000 && !connection.renewal) {
     connection.renewal = renewTokens(connection);
-    connection.renewal.catch(() => {}); // only matters once the current token has expired
+    connection.renewal.catch(() => {}); // only matters to a call that waits for it below
   }
-  if (timeLeft <= 0) await connection.renewal;
+  // Our clock starts when the token arrives, so it really expires a little earlier.
+  if (timeLeft <= 5_000) await connection.renewal;
   return connection.tokens.accessToken;
 }
 
