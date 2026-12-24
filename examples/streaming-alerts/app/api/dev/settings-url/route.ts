@@ -1,15 +1,19 @@
 import { NextRequest } from "next/server";
 import { signEmbeddedSettings } from "@/lib/hmac";
+import { addSettings, getSettings } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/dev/settings-url?shop_id=sh_xxx — DEV ONLY.
+ * GET /api/dev/settings-url — DEV ONLY.
  *
  * In production Fourthwall signs the embedded-settings handoff and iframes the
  * page; you can't reach it from localhost. This helper mints a valid signed URL
- * for a shop using the app's HMAC key so you can open the *real* settings
- * page (full signature verification, no bypass) during development.
+ * for a made-up demo shop using the app's HMAC key so you can open the *real*
+ * settings page (full signature verification, no bypass) during development.
+ *
+ * It never signs for a shop ID from the request: `next dev` is reachable through
+ * your tunnel, and a signed URL gives control of that shop's overlay.
  *
  * Returns 404 when NODE_ENV is production so it never ships as a live endpoint.
  */
@@ -25,10 +29,8 @@ export async function GET(request: NextRequest): Promise<Response> {
     return Response.json({ error: "set NEXT_PUBLIC_FOURTHWALL_APP_ID and FOURTHWALL_APP_HMAC_KEY" }, { status: 500 });
   }
 
-  const shopId = request.nextUrl.searchParams.get("shop_id");
-  if (!shopId) {
-    return Response.json({ error: "pass ?shop_id=sh_xxx" }, { status: 400 });
-  }
+  const shopId = "sh_demo";
+  if (!getSettings(shopId)) addSettings(shopId);
 
   const timestamp = String(Date.now());
   const hmac = signEmbeddedSettings({ shopId, appId, timestamp, secret });

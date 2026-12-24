@@ -1,8 +1,7 @@
 import { NextRequest } from "next/server";
 import { SAMPLE_EVENT, toAlert } from "@/lib/alert";
 import { publish } from "@/lib/channel";
-import { getVerifiedShopId } from "@/lib/embeddedSettings";
-import { getSettings } from "@/lib/store";
+import { getVerifiedSettings } from "@/lib/embeddedSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -15,11 +14,10 @@ export const dynamic = "force-dynamic";
  * overlay exercises its initials-chip path.
  */
 export async function POST(request: NextRequest): Promise<Response> {
-  const auth = getVerifiedShopId(request);
+  const auth = getVerifiedSettings(request);
   if ("response" in auth) return auth.response;
 
-  const row = getSettings(auth.shopId);
-  const alert = toAlert(SAMPLE_EVENT, row ?? { showNames: false, showMessages: false });
-  if (alert) publish(auth.shopId, alert);
+  const alert = toAlert(SAMPLE_EVENT, auth.row);
+  if (alert) publish(auth.row.overlayKey, alert);
   return Response.json({ fired: true });
 }

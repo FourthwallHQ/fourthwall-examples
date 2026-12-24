@@ -52,15 +52,10 @@ export async function POST(
   request: Request,
   { params }: { params: Promise<{ installId: string }> },
 ): Promise<Response> {
-  const hmacKey = process.env.FOURTHWALL_APP_HMAC_KEY;
-  if (!hmacKey) {
-    console.error("[webhooks] FOURTHWALL_APP_HMAC_KEY is not set");
-    return Response.json({ error: "server_not_configured" }, { status: 500 });
-  }
-
   // 1. The signature covers the bytes as sent, so check it before parsing them.
   const rawBody = Buffer.from(await request.arrayBuffer());
-  if (!verifyWebhookSignature(rawBody, request.headers.get(SIGNATURE_HEADER), hmacKey)) {
+  const signature = request.headers.get(SIGNATURE_HEADER);
+  if (!verifyWebhookSignature(rawBody, signature, process.env.FOURTHWALL_APP_HMAC_KEY ?? "")) {
     return Response.json({ error: "invalid_signature" }, { status: 401 });
   }
   const body: WebhookBody = JSON.parse(rawBody.toString());
@@ -92,7 +87,7 @@ export async function POST(
   // 6 + 7. Publish the alert, never the event itself, and ack.
   const alert = toAlert(body, row);
   if (alert) {
-    publish(row.shopId, alert);
+    publish(row.overlayKey, alert);
   }
   return Response.json({ received: true });
 }

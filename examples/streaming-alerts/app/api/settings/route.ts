@@ -1,47 +1,24 @@
 import { NextRequest } from "next/server";
-import { getVerifiedShopId } from "@/lib/embeddedSettings";
-import { getSettings, updateSettings } from "@/lib/store";
+import { getVerifiedSettings } from "@/lib/embeddedSettings";
+import { getSettings, overlayUrl, updateSettings, type ShopSettings } from "@/lib/store";
 
 // Reads/writes the in-memory store from signed requests; never cache.
 export const dynamic = "force-dynamic";
 
 const TOGGLES = ["enabled", "showNames", "showMessages"] as const;
 
-interface SettingsDTO {
-  installed: boolean;
-  enabled: boolean;
-  showNames: boolean;
-  showMessages: boolean;
-  shopId: string;
-  overlayUrl: string;
+/** What the settings page needs. The install ID and webhook ids stay on the server. */
+function toDTO(row: ShopSettings) {
+  const { enabled, showNames, showMessages } = row;
+  return { enabled, showNames, showMessages, overlayUrl: overlayUrl(row) };
 }
 
-function overlayUrl(shopId: string): string {
-  const base = process.env.NEXT_PUBLIC_BASE_URL ?? "";
-  return `${base}/overlay/${shopId}`;
-}
-
-/**
- * GET /api/settings — the verified shop's current settings.
- *
- * `installed` is false when there's no row yet (the page can render in a preview
- * state before the app is installed against this shop). Defaults mirror a fresh
- * install: enabled, names and messages hidden.
- */
+/** GET /api/settings — the verified shop's current settings. */
 export async function GET(request: NextRequest): Promise<Response> {
-  const auth = getVerifiedShopId(request);
+  const auth = getVerifiedSettings(request);
   if ("response" in auth) return auth.response;
 
-  const row = getSettings(auth.shopId);
-  const dto: SettingsDTO = {
-    installed: !!row,
-    enabled: row?.enabled ?? true,
-    showNames: row?.showNames ?? false,
-    showMessages: row?.showMessages ?? false,
-    shopId: auth.shopId,
-    overlayUrl: overlayUrl(auth.shopId),
-  };
-  return Response.json(dto);
+  return Response.json(toDTO(auth.row));
 }
 
 /**
@@ -52,7 +29,7 @@ export async function GET(request: NextRequest): Promise<Response> {
  * the server, so a hidden name or message never reaches the overlay.
  */
 export async function PATCH(request: NextRequest): Promise<Response> {
-  const auth = getVerifiedShopId(request);
+  const auth = getVerifiedSettings(request);
   if ("response" in auth) return auth.response;
 
   let body: Partial<Record<(typeof TOGGLES)[number], boolean>>;
@@ -67,15 +44,11 @@ export async function PATCH(request: NextRequest): Promise<Response> {
       return Response.json({ error: `${name} must be a boolean` }, { status: 400 });
     }
   }
-  const updated = updateSettings(auth.shopId, body);
+  // A re-install while the body was arriving has started a new row.
+  if (getSettings(auth.row.shopId) !== auth.row) {
+    return Response.json({ error: "reinstalled" }, { status: 409 });
+  }
+  updateSettings(auth.row, body);
 
-  const dto: SettingsDTO = {
-    installed: true,
-    enabled: updated.enabled,
-    showNames: updated.showNames,
-    showMessages: updated.showMessages,
-    shopId: auth.shopId,
-    overlayUrl: overlayUrl(auth.shopId),
-  };
-  return Response.json(dto);
+  return Response.json(toDTO(auth.row));
 }

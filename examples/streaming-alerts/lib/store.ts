@@ -4,6 +4,7 @@
  * A single `Map<shopId, ShopSettings>`. A row is created at install time (the
  * OAuth callback) and removed when Fourthwall delivers PLATFORM_APP_DISCONNECTED.
  * It holds everything the runtime keys off: the install ID in the webhook URL,
+ * the overlay key in the overlay and stream URLs,
  * the registered subscription ids (for clean re-install teardown), and the three
  * creator-controlled toggles the embedded settings page edits.
  *
@@ -20,12 +21,14 @@
  * doesn't silently spin up a second, empty store.
  */
 
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 
 export interface ShopSettings {
   shopId: string;
   /** New on every install and part of the webhook URL, so it tells installs apart. */
   installId: string;
+  /** Secret part of the overlay and stream URLs. A shop ID isn't secret, so never use it there. */
+  overlayKey: string;
   /** The subscription ids registered on install, deleted on re-install. */
   webhookIds: string[];
   /** Master kill switch. When false, no event fires to any connected overlay. */
@@ -46,15 +49,32 @@ export function getSettings(shopId: string): ShopSettings | undefined {
   return settings.get(shopId);
 }
 
+/** Find the row an overlay or stream URL belongs to. */
+export function getSettingsByOverlayKey(key: string): ShopSettings | undefined {
+  return [...settings.values()].find((row) => row.overlayKey === key);
+}
+
+const newOverlayKey = () => randomBytes(32).toString("base64url");
+
+/** Alerts are published to the row's current key, so the old one goes silent. */
+export function replaceOverlayKey(row: ShopSettings): void {
+  row.overlayKey = newOverlayKey();
+}
+
+export function overlayUrl(row: ShopSettings): string {
+  return `${process.env.NEXT_PUBLIC_BASE_URL ?? ""}/overlay/${row.overlayKey}`;
+}
+
 /**
  * Start a shop's row. Call it on every install: a new row replaces the old one,
- * so events sent to an earlier install's webhook URL no longer match, and names
- * and messages are off again.
+ * so events sent to an earlier install's webhook URL no longer match, the old
+ * overlay URL stops working, and names and messages are off again.
  */
 export function addSettings(shopId: string): ShopSettings {
   const row: ShopSettings = {
     shopId,
     installId: randomUUID(),
+    overlayKey: newOverlayKey(),
     webhookIds: [],
     enabled: true,
     showNames: false,
@@ -64,20 +84,14 @@ export function addSettings(shopId: string): ShopSettings {
   return row;
 }
 
-/**
- * Patch the creator-controlled toggles. Lazily creates a row if none exists yet
- * (a shop viewing settings before install, or a local preview) so the toggles
- * always persist.
- */
+/** Patch the creator-controlled toggles. */
 export function updateSettings(
-  shopId: string,
+  row: ShopSettings,
   patch: Partial<Pick<ShopSettings, "enabled" | "showNames" | "showMessages">>,
-): ShopSettings {
-  const row = settings.get(shopId) ?? addSettings(shopId);
+): void {
   if (patch.enabled !== undefined) row.enabled = patch.enabled;
   if (patch.showNames !== undefined) row.showNames = patch.showNames;
   if (patch.showMessages !== undefined) row.showMessages = patch.showMessages;
-  return row;
 }
 
 /** Forget a shop's row (called when the platform app is disconnected). */

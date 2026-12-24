@@ -19,14 +19,8 @@ interface Toggles {
   showMessages: boolean;
 }
 
-interface SettingsState extends Toggles {
-  installed: boolean;
-  shopId: string;
-  overlayUrl: string;
-}
-
 interface SettingsProps {
-  initial: SettingsState;
+  initial: Toggles & { overlayUrl: string };
   auth: { shopId: string; hmac: string; timestamp: string };
 }
 
@@ -38,6 +32,9 @@ interface SettingsProps {
 export function Settings({ initial, auth }: SettingsProps) {
   const [toggles, setToggles] = useState<Toggles>(initial);
   const [saving, setSaving] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [overlayUrl, setOverlayUrl] = useState(initial.overlayUrl);
+  const [replaceState, setReplaceState] = useState<"idle" | "busy" | "done" | "failed">("idle");
   const [copied, setCopied] = useState(false);
   const [testState, setTestState] = useState<"idle" | "firing" | "done">("idle");
 
@@ -62,6 +59,7 @@ export function Settings({ initial, auth }: SettingsProps) {
   async function change(name: keyof Toggles, value: boolean) {
     setToggles((current) => ({ ...current, [name]: value }));
     setSaving(true);
+    setSaveFailed(false);
     try {
       const res = await fetch(`/api/settings?${signed}`, {
         method: "PATCH",
@@ -69,9 +67,11 @@ export function Settings({ initial, auth }: SettingsProps) {
         body: JSON.stringify({ [name]: value }),
       });
       if (!res.ok) throw new Error(await res.text());
+      setToggles(await res.json()); // every switch, as the server has it
     } catch {
-      // Not saved, so go back to what the server still has.
+      // If only the reply got lost, the server did save it, so don't claim either way.
       setToggles((current) => ({ ...current, [name]: !value }));
+      setSaveFailed(true);
     } finally {
       setSaving(false);
     }
@@ -79,7 +79,7 @@ export function Settings({ initial, auth }: SettingsProps) {
 
   async function copyOverlayUrl() {
     try {
-      await navigator.clipboard.writeText(initial.overlayUrl);
+      await navigator.clipboard.writeText(overlayUrl);
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
@@ -87,10 +87,23 @@ export function Settings({ initial, auth }: SettingsProps) {
     }
   }
 
+  async function replaceUrl() {
+    setReplaceState("busy");
+    try {
+      const res = await fetch(`/api/overlay-key?${signed}`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
+      setOverlayUrl((await res.json()).overlayUrl);
+      setReplaceState("done");
+    } catch {
+      setReplaceState("failed");
+    }
+  }
+
   async function testFire() {
     setTestState("firing");
     try {
-      await fetch(`/api/test-alert?${signed}`, { method: "POST" });
+      const res = await fetch(`/api/test-alert?${signed}`, { method: "POST" });
+      if (!res.ok) throw new Error(await res.text());
       setTestState("done");
     } catch {
       setTestState("idle");
@@ -109,12 +122,24 @@ export function Settings({ initial, auth }: SettingsProps) {
           <div className="flex gap-2">
             <input
               readOnly
-              value={initial.overlayUrl}
+              value={overlayUrl}
               onFocus={(e) => e.currentTarget.select()}
               className="min-w-0 flex-1 rounded-control border border-border bg-muted px-4 py-3 font-mono text-sm text-foreground outline-none"
             />
             <Button appearance="secondary" onClick={copyOverlayUrl}>
               {copied ? "Copied!" : "Copy"}
+            </Button>
+          </div>
+          <div className="flex items-center justify-between gap-4 border-t border-border pt-4">
+            <p className="text-sm text-muted-foreground">
+              {replaceState === "done"
+                ? "Replaced. The old URL gets no more alerts, so paste the new one into OBS."
+                : replaceState === "failed"
+                  ? "The URL may not be replaced. Reload this page to see the current one."
+                  : "Anyone with this URL can see your alerts. Replace it if it was on screen or shared."}
+            </p>
+            <Button appearance="secondary" onClick={replaceUrl} loading={replaceState === "busy"}>
+              Replace URL
             </Button>
           </div>
           <div className="flex items-center justify-between border-t border-border pt-4">
@@ -141,6 +166,9 @@ export function Settings({ initial, auth }: SettingsProps) {
       <Card>
         <CardHeader>
           <CardTitle>Settings</CardTitle>
+          {saveFailed && (
+            <CardDescription>That change may not be saved. Reload this page to check.</CardDescription>
+          )}
         </CardHeader>
         <CardBody className="divide-y divide-border">
           <SettingRow

@@ -10,6 +10,8 @@ const baseUrl = process.env.NEXT_PUBLIC_BASE_URL;
 
 const nextConfig: NextConfig = {
   allowedDevOrigins: baseUrl ? [new URL(baseUrl).hostname] : [],
+  // Request URLs hold the signed settings parameters and the overlay key.
+  logging: { incomingRequests: false },
   transpilePackages: ["@fourthwall-examples/ui"],
   turbopack: { root },
 };

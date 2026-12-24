@@ -1,13 +1,16 @@
 import { subscribe } from "@/lib/channel";
+import { getSettingsByOverlayKey } from "@/lib/store";
 
 export const dynamic = "force-dynamic";
 // SSE must stream from the Node runtime, not be statically optimized.
 export const runtime = "nodejs";
 
 /**
- * GET /api/events/:shopId — the SSE push transport.
+ * GET /api/events/:overlayKey — the SSE push transport.
  *
- * Opens a `text/event-stream`, registers a listener on the shop's in-memory
+ * An unknown or replaced key gets 404 and no stream.
+ *
+ * Opens a `text/event-stream`, registers a listener on the key's in-memory
  * channel, and writes one `data: {AlertPayload}\n\n` line per published event.
  * When the browser source disconnects, the request signal aborts and we
  * unsubscribe + close — so a closed overlay leaks no listener.
@@ -17,9 +20,12 @@ export const runtime = "nodejs";
  */
 export async function GET(
   request: Request,
-  { params }: { params: Promise<{ shopId: string }> },
+  { params }: { params: Promise<{ overlayKey: string }> },
 ): Promise<Response> {
-  const { shopId } = await params;
+  const { overlayKey } = await params;
+  if (!getSettingsByOverlayKey(overlayKey)) {
+    return Response.json({ error: "unknown_overlay_key" }, { status: 404 });
+  }
   const encoder = new TextEncoder();
 
   const stream = new ReadableStream<Uint8Array>({
@@ -35,10 +41,10 @@ export async function GET(
         }
       };
 
-      // Open the stream with a comment so proxies flush headers immediately.
-      send(": connected\n\n");
+      // Reconnect 5 seconds after a drop. Sending this now also flushes the headers.
+      send("retry: 5000\n\n");
 
-      const unsubscribe = subscribe(shopId, (payload) => {
+      const unsubscribe = subscribe(overlayKey, (payload) => {
         send(`data: ${JSON.stringify(payload)}\n\n`);
       });
 

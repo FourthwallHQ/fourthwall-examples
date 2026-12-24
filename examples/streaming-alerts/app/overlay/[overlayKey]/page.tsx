@@ -12,9 +12,9 @@ const HOLD_MS = 4000;
 const EXIT_MS = 360;
 
 /**
- * /overlay/:shopId — the OBS browser source.
+ * /overlay/:overlayKey — the OBS browser source.
  *
- * Subscribes to the shop's SSE channel, queues incoming alerts, and animates
+ * Subscribes to the key's SSE channel, queues incoming alerts, and animates
  * them strictly one at a time (card in → hold → card out) so two never overlap.
  * Each new card plays the default sound. The page background is transparent so
  * only the card composites over the stream.
@@ -25,7 +25,7 @@ const EXIT_MS = 360;
  * `exiting` exist only to render the active card.
  */
 export default function OverlayPage() {
-  const { shopId } = useParams<{ shopId: string }>();
+  const { overlayKey } = useParams<{ overlayKey: string }>();
 
   const [current, setCurrent] = useState<AlertPayload | null>(null);
   const [cardNumber, setCardNumber] = useState(0);
@@ -78,7 +78,7 @@ export default function OverlayPage() {
     queueRef.current.push(payload);
     playNextRef.current();
   }, []);
-  useAlertStream(shopId, enqueue);
+  useAlertStream(overlayKey, enqueue);
 
   // Transparent page while the overlay is mounted; clear timers on unmount.
   useEffect(() => {
@@ -91,7 +91,7 @@ export default function OverlayPage() {
   }, []);
 
   return (
-    <div className="pointer-events-none fixed inset-0 flex justify-center px-6 pt-10">
+    <div className="pointer-events-none fixed inset-0 flex items-start justify-center px-6 pt-10">
       <audio ref={audioRef} src="/alert.wav" preload="auto" />
       {current && <AlertCard key={cardNumber} payload={current} exiting={exiting} />}
     </div>

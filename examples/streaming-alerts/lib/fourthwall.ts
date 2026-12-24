@@ -5,7 +5,7 @@
  *   1. exchangeToken   — OAuth code → access token (reads the app secret)
  *   2. getCurrentShop  — access token → shopId
  *   3. createWebhook   — register a subscription
- *   4. deleteWebhook   — tear a subscription down on disconnect
+ *   4. deleteWebhook   — remove an earlier install's subscription
  *
  * This is the only module that touches FOURTHWALL_APP_SECRET (passed in by the
  * /api/oauth route).
@@ -110,7 +110,7 @@ export async function createWebhook(props: {
   return response.json();
 }
 
-/** Step 4 — remove a registered webhook subscription on disconnect. */
+/** Step 4 — remove an earlier install's webhook subscription. */
 export async function deleteWebhook(props: {
   apiUrl: string;
   accessToken: string;
