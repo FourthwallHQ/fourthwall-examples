@@ -1,27 +1,26 @@
 "use client";
 
-import { useState } from "react";
 import { useCart } from "./cart";
 import { startCheckout } from "../app/actions";
 
 /** Turns the client cart into a Fourthwall cart and sends the buyer to checkout. */
 export function useCheckout() {
-  const { lines } = useCart();
-  const [loading, setLoading] = useState(false);
+  const { lines, checkoutState, setCheckoutState } = useCart();
 
   async function checkout() {
     if (lines.length === 0) return;
-    setLoading(true);
+    setCheckoutState({ loading: true });
     try {
-      const url = await startCheckout(
+      const result = await startCheckout(
         lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
       );
-      window.location.href = url;
+      if ("url" in result) window.location.href = result.url;
+      else setCheckoutState({ loading: false, error: result.error });
     } catch (err) {
       console.error(err);
-      setLoading(false);
+      setCheckoutState({ loading: false, error: "Checkout didn't open. Please try again." });
     }
   }
 
-  return { checkout, loading };
+  return { checkout, ...checkoutState };
 }

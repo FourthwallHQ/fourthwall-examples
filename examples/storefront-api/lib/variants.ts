@@ -1,14 +1,26 @@
-import type { Product, Variant } from "./fourthwall";
+import { formatPrice, type Product, type Variant } from "./fourthwall";
+
+/** How many of this variant a buyer can put in the cart. */
+export function maxQuantity({ stock }: Variant): number {
+  return stock.type === "UNLIMITED" ? Infinity : (stock.inStock ?? 0);
+}
 
 /** Whether the loaded data says a buyer can get this variant: not sold out, and stock left. */
-export function isAvailable(product: Product, { stock }: Variant): boolean {
-  return (
-    product.state.type !== "SOLD_OUT" && (stock.type === "UNLIMITED" || (stock.inStock ?? 0) > 0)
-  );
+export function isAvailable(product: Product, variant: Variant): boolean {
+  return product.state.type !== "SOLD_OUT" && maxQuantity(variant) > 0;
 }
 
 export function isSoldOut(product: Product): boolean {
   return !product.variants.some((v) => isAvailable(product, v));
+}
+
+/** "$20.00", or "From $20.00" when the variants a buyer can choose have different prices. */
+export function priceLabel(product: Product): string {
+  const available = product.variants.filter((v) => isAvailable(product, v));
+  const prices = (available.length ? available : product.variants).map((v) => v.unitPrice);
+  prices.sort((a, b) => a.value - b.value);
+  const from = prices[0].value < prices[prices.length - 1].value ? "From " : "";
+  return from + formatPrice(prices[0]);
 }
 
 /** A name the way the page shows it: HTML runs spaces together, so "One  Size" reads "One Size". */

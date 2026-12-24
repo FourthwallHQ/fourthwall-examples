@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { directCheckoutUrl, formatPrice, type Product, type Shop, type Variant } from "../lib/fourthwall";
-import { isSoldOut, onlyVariant } from "../lib/variants";
+import { directCheckoutUrl, type Product, type Shop, type Variant } from "../lib/fourthwall";
+import { isSoldOut, onlyVariant, priceLabel } from "../lib/variants";
 import { VariantPicker } from "./VariantPicker";
 
 /**
@@ -13,7 +13,6 @@ export function DirectCheckoutCard({ product, shop }: { product: Product; shop: 
   const [picking, setPicking] = useState(false);
 
   const image = product.images[0];
-  const price = product.variants[0]?.unitPrice;
   const soldOut = isSoldOut(product);
 
   function checkout(variant: Variant) {
@@ -40,7 +39,7 @@ export function DirectCheckoutCard({ product, shop }: { product: Product; shop: 
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-4 pr-14 pt-10">
         <p className="text-lg font-bold leading-tight text-white">{product.name}</p>
-        {price && <p className="mt-0.5 text-sm font-medium text-white/80">{formatPrice(price)}</p>}
+        <p className="mt-0.5 text-sm font-medium text-white/80">{priceLabel(product)}</p>
         {soldOut && <p className="mt-0.5 text-sm font-medium text-white/80">Sold out</p>}
       </div>
 

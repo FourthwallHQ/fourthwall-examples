@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { formatPrice, type Product, type Variant } from "../lib/fourthwall";
+import type { Product, Variant } from "../lib/fourthwall";
 import { useCart } from "../lib/cart";
-import { isSoldOut, onlyVariant, variantLabel } from "../lib/variants";
+import { isSoldOut, maxQuantity, onlyVariant, priceLabel, variantLabel } from "../lib/variants";
 import { VariantPicker } from "./VariantPicker";
 
 export function ProductCard({ product }: { product: Product }) {
@@ -15,7 +15,6 @@ export function ProductCard({ product }: { product: Product }) {
     .reduce((n, l) => n + l.quantity, 0);
 
   const image = product.images[0];
-  const price = product.variants[0]?.unitPrice;
   const soldOut = isSoldOut(product);
 
   function commit(variant: Variant) {
@@ -26,6 +25,7 @@ export function ProductCard({ product }: { product: Product }) {
       variantName: variantLabel(product, variant),
       image: image?.transformedUrl || image?.url,
       price: variant.unitPrice,
+      max: maxQuantity(variant),
     });
     setPicking(false);
   }
@@ -50,7 +50,7 @@ export function ProductCard({ product }: { product: Product }) {
 
       <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 via-black/30 to-transparent p-4 pr-14 pt-10">
         <p className="text-lg font-bold leading-tight text-white">{product.name}</p>
-        {price && <p className="mt-0.5 text-sm font-medium text-white/80">{formatPrice(price)}</p>}
+        <p className="mt-0.5 text-sm font-medium text-white/80">{priceLabel(product)}</p>
         {soldOut && <p className="mt-0.5 text-sm font-medium text-white/80">Sold out</p>}
       </div>
 
