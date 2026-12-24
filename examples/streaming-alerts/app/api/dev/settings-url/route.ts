@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
  *
  * In production Fourthwall signs the embedded-settings handoff and iframes the
  * page; you can't reach it from localhost. This helper mints a valid signed URL
- * for a shop using the local HMAC secret so you can open the *real* settings
+ * for a shop using the app's HMAC key so you can open the *real* settings
  * page (full signature verification, no bypass) during development.
  *
  * Returns 404 when NODE_ENV is production so it never ships as a live endpoint.
@@ -19,10 +19,10 @@ export async function GET(request: NextRequest): Promise<Response> {
   }
 
   const appId = process.env.NEXT_PUBLIC_FOURTHWALL_APP_ID;
-  const secret = process.env.FOURTHWALL_APP_HMAC_SECRET;
+  const secret = process.env.FOURTHWALL_APP_HMAC_KEY;
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? request.nextUrl.origin;
   if (!appId || !secret) {
-    return Response.json({ error: "set NEXT_PUBLIC_FOURTHWALL_APP_ID and FOURTHWALL_APP_HMAC_SECRET" }, { status: 500 });
+    return Response.json({ error: "set NEXT_PUBLIC_FOURTHWALL_APP_ID and FOURTHWALL_APP_HMAC_KEY" }, { status: 500 });
   }
 
   const shopId = request.nextUrl.searchParams.get("shop_id");

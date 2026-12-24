@@ -3,8 +3,8 @@
  * shares.
  *
  * Fourthwall loads this app's settings page (and the calls it makes) carrying
- * `shop_id`, `hmac`, and `timestamp` query params signed with the shared app
- * secret. `getVerifiedShopId` pulls those three out of a request, HMAC-verifies
+ * `shop_id`, `hmac`, and `timestamp` query params signed with the app's
+ * HMAC key. `getVerifiedShopId` pulls those three out of a request, HMAC-verifies
  * them, and hands back the trusted `shopId` — or a ready-to-return error
  * Response. There is no other login: the signature *is* the auth.
  */
@@ -20,7 +20,7 @@ export function getVerifiedShopId(request: NextRequest): Verified {
   const timestamp = request.nextUrl.searchParams.get("timestamp");
 
   const appId = process.env.NEXT_PUBLIC_FOURTHWALL_APP_ID;
-  const secret = process.env.FOURTHWALL_APP_HMAC_SECRET;
+  const secret = process.env.FOURTHWALL_APP_HMAC_KEY;
 
   if (!appId || !secret) {
     return {

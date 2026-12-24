@@ -2,7 +2,7 @@
  * HMAC verification — two independent signatures, two distinct purposes.
  *
  * 1. WEBHOOK delivery (`verifyWebhookSignature`). Fourthwall signs each webhook
- *    POST with the per-subscription secret returned by create-webhook. We
+ *    POST with the app's HMAC key, one key for every shop. We
  *    recompute HMAC-SHA256 over the *raw* request body and constant-time compare
  *    against the `X-Fourthwall-Hmac-Apps-SHA256` header. Verify the raw bytes as
  *    received, BEFORE JSON-parsing — re-serializing parsed JSON shifts bytes and
@@ -12,14 +12,14 @@
  *    app's settings page inside the creator dashboard, it appends signed query
  *    params (`shop_id`, `hmac`, `timestamp`) so we can trust *which shop* is
  *    viewing without a separate login. We recompute HMAC-SHA512 over a fixed
- *    canonical string with the shared app secret and constant-time compare
+ *    canonical string with the same HMAC key and constant-time compare
  *    against the `hmac` param. This is the only thing that authenticates the
  *    embedded surface — there is no OAuth round-trip on the settings page.
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-/** The header Fourthwall sends the hex HMAC-SHA256 webhook digest in, lower-cased. */
+/** The header Fourthwall sends the Base64 HMAC-SHA256 webhook digest in, lower-cased. */
 export const SIGNATURE_HEADER = "x-fourthwall-hmac-apps-sha256";
 
 /** Constant-time compare of two same-encoding digest strings; length mismatch fails. */
@@ -33,12 +33,12 @@ function safeEqual(expected: string, provided: string | null | undefined): boole
 
 /** True iff `signature` matches HMAC-SHA256(rawBody, secret). Webhook delivery. */
 export function verifyWebhookSignature(
-  rawBody: string,
+  rawBody: Buffer,
   signature: string | null | undefined,
   secret: string,
 ): boolean {
   if (!signature || !secret) return false;
-  const expected = createHmac("sha256", secret).update(rawBody, "utf8").digest("hex");
+  const expected = createHmac("sha256", secret).update(rawBody).digest("base64");
   return safeEqual(expected, signature);
 }
 
@@ -56,11 +56,11 @@ function embeddedSettingsPayload(params: {
 
 /**
  * True iff `hmac` matches HMAC-SHA512 of the canonical embedded-settings string
- * with the shared app secret. This authenticates an iframe load of the settings
+ * with the app's HMAC key. This authenticates an iframe load of the settings
  * page and every signed API call the settings UI then makes.
  *
- * Fourthwall sends the digest **Base64-encoded** (the order service does
- * `base64Encoder.encodeToString(hmacSha512(...))`), so we compare Base64, not hex.
+ * Fourthwall sends the digest Base64-encoded. Query-string parsers read "+" as a
+ * space and Base64 has no spaces, so change them back before comparing.
  */
 export function verifyEmbeddedSettings(params: {
   shopId: string;
@@ -73,7 +73,7 @@ export function verifyEmbeddedSettings(params: {
   const expected = createHmac("sha512", params.secret)
     .update(embeddedSettingsPayload(params), "utf8")
     .digest("base64");
-  return safeEqual(expected, params.hmac);
+  return safeEqual(expected, params.hmac.replaceAll(" ", "+"));
 }
 
 /**

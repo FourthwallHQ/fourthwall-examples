@@ -6,17 +6,14 @@ import {
   exchangeToken,
   getCurrentShop,
 } from "@/lib/fourthwall";
-import { getSettings, upsertSettings } from "@/lib/store";
+import { addSettings, getSettings } from "@/lib/store";
 
 // This route reads/writes the in-memory store and must never be cached.
 export const dynamic = "force-dynamic";
 
-// PLATFORM_APP_DISCONNECTED rides the same receiver: it's how the app learns the
-// creator uninstalled it (and how we forget their row). The order/donation hooks
-// are the actual alert triggers.
-const ORDER_TYPE = "ORDER_PLACED";
-const DONATION_TYPE = "DONATION";
-const DISCONNECT_TYPE = "PLATFORM_APP_DISCONNECTED";
+// Orders and donations trigger alerts. PLATFORM_APP_DISCONNECTED is how the app
+// learns the creator uninstalled it (and how we forget their row).
+const WEBHOOK_TYPES = ["ORDER_PLACED", "DONATION", "PLATFORM_APP_DISCONNECTED"];
 
 /**
  * GET /api/oauth — the install callback.
@@ -25,9 +22,9 @@ const DISCONNECT_TYPE = "PLATFORM_APP_DISCONNECTED";
  * app (Fourthwall redirects here with ?code). We:
  *   1. exchange the code for an access token (the one place we read the secret),
  *   2. resolve the shop,
- *   3. tear down any webhooks a prior install left (idempotent re-install),
- *   4. register ORDER_PLACED+PLATFORM_APP_DISCONNECTED and DONATION webhooks,
- *   5. upsert the shop's settings row (keeping the token only this long),
+ *   3. start a new settings row with its own install ID,
+ *   4. tear down any webhooks a prior install left (idempotent re-install),
+ *   5. register one webhook for this install (keeping the token only this long),
  * then hand the browser to /installed. After this the creator manages the app
  * from Fourthwall's embedded settings page — there is no in-app connect button.
  */
@@ -47,6 +44,7 @@ export async function GET(request: Request): Promise<Response> {
 
   if (!appId) return fail("missing_app_id");
   if (!clientSecret) return fail("missing_app_secret");
+  if (!process.env.FOURTHWALL_APP_HMAC_KEY) return fail("missing_app_hmac_key");
   if (!baseUrl) return fail("missing_base_url");
   if (!fourthwallBaseUrl) return fail("missing_fourthwall_base_url");
 
@@ -68,9 +66,13 @@ export async function GET(request: Request): Promise<Response> {
     // 2. Access token → shopId.
     const shop = await getCurrentShop({ apiUrl, accessToken });
 
-    // 3. Best-effort teardown of a previous install's subscriptions so a
-    //    re-install doesn't leave duplicates delivering to the same receiver.
+    // 3. Store the row before registering. If two installs overlap, the row stored
+    //    last stays, and it accepts events only from its own webhook.
     const previous = getSettings(shop.id);
+    const row = addSettings(shop.id);
+
+    // 4. Best-effort teardown of a previous install's subscriptions. If this
+    //    fails, the receiver ignores what they send.
     if (previous) {
       await Promise.all(
         previous.webhookIds.map((id) =>
@@ -81,22 +83,16 @@ export async function GET(request: Request): Promise<Response> {
       );
     }
 
-    // 4. Register the receivers. Both creates return the same per-shop signing
-    //    secret; we keep the first and collect both ids for clean teardown.
-    const webhookUrl = `${baseUrl}/api/webhooks`;
-    const [orderHook, donationHook] = await Promise.all([
-      createWebhook({ apiUrl, accessToken, url: webhookUrl, types: [ORDER_TYPE, DISCONNECT_TYPE] }),
-      createWebhook({ apiUrl, accessToken, url: webhookUrl, types: [DONATION_TYPE] }),
-    ]);
-
-    // 5. Persist the row. The token is intentionally NOT stored — it has done
-    //    its job (registering the webhooks) and the embedded settings page
-    //    re-proves identity by HMAC, not by holding a token.
-    upsertSettings({
-      shopId: shop.id,
-      webhookSecret: orderHook.secret || donationHook.secret,
-      webhookIds: [orderHook.id, donationHook.id],
+    // 5. Register the receiver. The token is intentionally NOT stored — it has
+    //    done its job, and the embedded settings page re-proves identity by HMAC,
+    //    not by holding a token.
+    const webhook = await createWebhook({
+      apiUrl,
+      accessToken,
+      url: `${baseUrl}/api/webhooks/${row.installId}`,
+      allowedTypes: WEBHOOK_TYPES,
     });
+    row.webhookIds = [webhook.id];
 
     return NextResponse.redirect(doneUrl);
   } catch (error) {

@@ -32,7 +32,7 @@ export default async function Page({
   const timestamp = firstParam(params.timestamp);
 
   const appId = process.env.NEXT_PUBLIC_FOURTHWALL_APP_ID;
-  const secret = process.env.FOURTHWALL_APP_HMAC_SECRET;
+  const secret = process.env.FOURTHWALL_APP_HMAC_KEY;
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "";
 
   if (!shopId || !hmac || !timestamp) {

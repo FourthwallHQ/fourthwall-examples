@@ -4,12 +4,11 @@
  * Four calls, in the order the connect flow uses them:
  *   1. exchangeToken   — OAuth code → access token (reads the app secret)
  *   2. getCurrentShop  — access token → shopId
- *   3. createWebhook   — register a subscription, get its signing secret
+ *   3. createWebhook   — register a subscription
  *   4. deleteWebhook   — tear a subscription down on disconnect
  *
  * This is the only module that touches FOURTHWALL_APP_SECRET (passed in by the
- * /api/oauth route). The webhook signing secret is NOT a secret we hold ahead of
- * time — it comes back from createWebhook and is stashed in the in-memory store.
+ * /api/oauth route).
  */
 
 const API_PREFIX = "open-api/v1.0";
@@ -39,7 +38,6 @@ export async function exchangeToken(props: {
     client_secret: clientSecret,
     redirect_uri: redirectUri,
     grant_type: "authorization_code",
-    scope: "webhook_write",
     code,
   });
 
@@ -82,19 +80,19 @@ export async function getCurrentShop(props: {
 export interface Webhook {
   id: string;
   url: string;
-  secret: string;
+  allowedTypes: string[];
 }
 
 /**
  * Step 3 — register a webhook subscription pointed at this app's /api/webhooks.
- * The response carries the per-subscription signing `secret` the receiver
- * HMAC-verifies against. Requires the `webhook_write` scope.
+ * The response has no signing key: Fourthwall signs an app's webhooks with the
+ * app's HMAC key (see lib/hmac.ts). Requires the `webhook_write` scope.
  */
 export async function createWebhook(props: {
   apiUrl: string;
   accessToken: string;
   url: string;
-  types: string[];
+  allowedTypes: string[];
 }): Promise<Webhook> {
   const response = await fetch(`${props.apiUrl}/${API_PREFIX}/webhooks`, {
     method: "POST",
@@ -102,7 +100,7 @@ export async function createWebhook(props: {
       Authorization: `Bearer ${props.accessToken}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ url: props.url, types: props.types }),
+    body: JSON.stringify({ url: props.url, allowedTypes: props.allowedTypes }),
   });
 
   if (!response.ok) {
