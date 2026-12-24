@@ -1,24 +1,27 @@
 /**
  * Payload shaping.
  *
- * Turns a raw Fourthwall webhook envelope (ORDER_PLACED / DONATION) into the
- * flat `AlertPayload` the overlay renders. This is the one place the
- * name-privacy transform and the deterministic name-fallback chain live, so
- * orders and tips (and the test alert) all behave identically.
+ * Turns a raw Fourthwall webhook event (ORDER_PLACED / DONATION) into the flat
+ * `AlertPayload` the overlay renders. An event also holds the supporter's email
+ * and can hold their name, address and phone number, and everything we publish
+ * reaches the browser. So `toAlert` copies display fields one by one and never
+ * passes the event on. Orders, tips and the test alert all go through it.
  */
+
+import type { ShopSettings } from "./store";
 
 export interface AlertPayload {
   kind: "order" | "tip";
-  /** Display name, after privacy + fallback chain. */
+  /** The supporter's username, or "A supporter". */
   name: string;
   /** Formatted amount, e.g. "$42.00". */
   amount: string;
-  /** Product name (order) or supporter message (tip). */
+  /** Product name (order) or "sent a tip" (tip). */
   detail: string;
+  /** The supporter's message, only while the creator shows messages. */
+  message?: string;
   /** Order primary image. Absent → overlay renders an initials chip. */
   image?: string;
-  /** Event id — the overlay's dedupe / animation key. */
-  id: string;
 }
 
 /** Raw money shape carried by both event types. */
@@ -27,101 +30,58 @@ interface Money {
   currency: string;
 }
 
-interface OrderData {
-  id: string;
-  amounts?: { total?: Money };
-  offers?: Array<{
-    name?: string;
-    primaryImage?: string | null;
-    variant?: { size?: string } | null;
-  }>;
-  shipping?: { name?: string | null } | null;
-  billing?: { name?: string | null } | null;
+/** The fields we read. Don't add the email, or a billing or shipping name. */
+export interface AlertEvent {
+  type: string;
+  data: {
+    username?: string | null;
+    message?: string | null;
+    amounts: { total: Money };
+    /** Orders only. */
+    offers?: Array<{ name: string; primaryImage?: { url: string } | null }>;
+  };
 }
-
-interface DonationData {
-  id: string;
-  amount?: Money;
-  username?: string | null;
-  email?: string | null;
-  message?: string | null;
-}
-
-const ANONYMOUS = "Anonymous";
 
 /** Format a money value as a currency string; tolerant of odd currencies. */
-function formatAmount(money?: Money): string {
-  if (!money || typeof money.value !== "number") {
-    return "";
-  }
+function formatAmount({ value, currency }: Money): string {
   try {
-    return new Intl.NumberFormat("en-US", {
-      style: "currency",
-      currency: money.currency || "USD",
-    }).format(money.value);
+    return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(value);
   } catch {
-    return `${money.value} ${money.currency ?? ""}`.trim();
+    return `${value} ${currency}`;
   }
 }
 
-/** First non-empty candidate, trimmed; "Someone" if all are blank. */
-function pickName(candidates: Array<string | null | undefined>): string {
-  for (const candidate of candidates) {
-    if (candidate && candidate.trim()) {
-      return candidate.trim();
-    }
-  }
-  return "Someone";
-}
-
-/** The local-part of an email, e.g. "fan@example.com" → "fan". */
-function emailLocalPart(email?: string | null): string | undefined {
-  if (!email) return undefined;
-  const at = email.indexOf("@");
-  return at > 0 ? email.slice(0, at) : email;
-}
-
-/**
- * Apply the privacy transform: when `showName` is off, the real name never
- * leaves the server — the overlay only ever sees "Anonymous".
- */
-function displayName(realName: string, showName: boolean): string {
-  return showName ? realName : ANONYMOUS;
-}
-
-/** Shape an ORDER_PLACED payload. Name comes from shipping/billing. */
-export function handleOrder(data: OrderData, showName: boolean): AlertPayload {
-  const offers = data.offers ?? [];
-  const first = offers[0];
-  const realName = pickName([data.shipping?.name, data.billing?.name]);
-
-  const productName = first?.name?.trim() || "an order";
-  const detail =
-    offers.length > 1 ? `${productName} +${offers.length - 1} more` : productName;
+/** Build the alert for an event, or null for event types we don't render. */
+export function toAlert(
+  event: AlertEvent,
+  { showNames, showMessages }: Pick<ShopSettings, "showNames" | "showMessages">,
+): AlertPayload | null {
+  if (event.type !== "ORDER_PLACED" && event.type !== "DONATION") return null;
+  const { username, message, amounts, offers = [] } = event.data;
+  const isOrder = event.type === "ORDER_PLACED";
+  const product = offers[0]?.name ?? "an order";
 
   return {
-    kind: "order",
-    name: displayName(realName, showName),
-    amount: formatAmount(data.amounts?.total),
-    detail,
-    image: first?.primaryImage ?? undefined,
-    id: data.id,
+    kind: isOrder ? "order" : "tip",
+    name: (showNames && username?.trim()) || "A supporter",
+    amount: formatAmount(amounts.total),
+    detail: !isOrder
+      ? "sent a tip"
+      : offers.length > 1
+        ? `${product} +${offers.length - 1} more`
+        : product,
+    message: (showMessages && message?.trim()) || undefined,
+    image: offers[0]?.primaryImage?.url,
   };
 }
 
-/**
- * Shape a DONATION payload. The name source is weaker than an order's — only a
- * nullable `username` and `email`, no address — so the fallback chain
- * (username → email local-part → "Someone") carries the load.
- */
-export function handleDonation(data: DonationData, showName: boolean): AlertPayload {
-  const realName = pickName([data.username, emailLocalPart(data.email)]);
-
-  return {
-    kind: "tip",
-    name: displayName(realName, showName),
-    amount: formatAmount(data.amount),
-    detail: data.message?.trim() || "sent a tip",
-    id: data.id,
-  };
-}
+/** A made-up order for the settings preview and the test alert. */
+export const SAMPLE_EVENT: AlertEvent = {
+  type: "ORDER_PLACED",
+  data: {
+    username: "test_supporter",
+    message: "Love the stream!",
+    amounts: { total: { value: 42, currency: "USD" } },
+    offers: [{ name: "Tour Tee" }],
+  },
+};

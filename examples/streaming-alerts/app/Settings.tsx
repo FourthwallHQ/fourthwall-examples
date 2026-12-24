@@ -11,12 +11,16 @@ import {
   Switch,
 } from "@fourthwall-examples/ui";
 import { AlertCard } from "@/components/AlertCard";
-import type { AlertPayload } from "@/lib/alert";
+import { SAMPLE_EVENT, toAlert } from "@/lib/alert";
 
-interface SettingsState {
-  installed: boolean;
+interface Toggles {
   enabled: boolean;
-  showSupporterName: boolean;
+  showNames: boolean;
+  showMessages: boolean;
+}
+
+interface SettingsState extends Toggles {
+  installed: boolean;
   shopId: string;
   overlayUrl: string;
 }
@@ -26,25 +30,18 @@ interface SettingsProps {
   auth: { shopId: string; hmac: string; timestamp: string };
 }
 
-const PREVIEW: AlertPayload = {
-  kind: "order",
-  name: "Jane D.",
-  amount: "$45.00",
-  detail: "Black Hoodie · Size L",
-  id: "preview",
-};
-
 /**
  * The embedded settings UI. Every API call carries the signed query params it
  * was loaded with, so the server can re-verify the shop on each request. Reports
  * its height to the Fourthwall parent frame so the iframe resizes to fit.
  */
 export function Settings({ initial, auth }: SettingsProps) {
-  const [enabled, setEnabled] = useState(initial.enabled);
-  const [showName, setShowName] = useState(initial.showSupporterName);
+  const [toggles, setToggles] = useState<Toggles>(initial);
   const [saving, setSaving] = useState(false);
   const [copied, setCopied] = useState(false);
   const [testState, setTestState] = useState<"idle" | "firing" | "done">("idle");
+
+  const preview = toAlert(SAMPLE_EVENT, toggles);
 
   const signed = new URLSearchParams({
     shop_id: auth.shopId,
@@ -62,19 +59,19 @@ export function Settings({ initial, auth }: SettingsProps) {
     return () => observer.disconnect();
   }, []);
 
-  async function patch(next: Partial<Pick<SettingsState, "enabled" | "showSupporterName">>) {
+  async function change(name: keyof Toggles, value: boolean) {
+    setToggles((current) => ({ ...current, [name]: value }));
     setSaving(true);
     try {
       const res = await fetch(`/api/settings?${signed}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(next),
+        body: JSON.stringify({ [name]: value }),
       });
       if (!res.ok) throw new Error(await res.text());
     } catch {
-      // Revert optimistic state on failure.
-      setEnabled(initial.enabled);
-      setShowName(initial.showSupporterName);
+      // Not saved, so go back to what the server still has.
+      setToggles((current) => ({ ...current, [name]: !value }));
     } finally {
       setSaving(false);
     }
@@ -136,7 +133,7 @@ export function Settings({ initial, auth }: SettingsProps) {
         </CardHeader>
         <CardBody>
           <div className="flex justify-center rounded-panel bg-gradient-to-br from-slate-800 to-slate-950 p-6">
-            <AlertCard payload={showName ? PREVIEW : { ...PREVIEW, name: "Someone" }} exiting={false} />
+            {preview && <AlertCard payload={preview} exiting={false} />}
           </div>
         </CardBody>
       </Card>
@@ -149,22 +146,23 @@ export function Settings({ initial, auth }: SettingsProps) {
           <SettingRow
             label="Alerts"
             description="Master kill switch. When off, no events fire to any connected overlay."
-            checked={enabled}
+            checked={toggles.enabled}
             disabled={saving}
-            onChange={(value) => {
-              setEnabled(value);
-              patch({ enabled: value });
-            }}
+            onChange={(value) => change("enabled", value)}
           />
           <SettingRow
-            label="Show supporter names"
-            description="When off, alerts show “Someone” instead of the real name."
-            checked={showName}
+            label="Show names"
+            description="When off, alerts say “A supporter” instead of the supporter's username."
+            checked={toggles.showNames}
             disabled={saving}
-            onChange={(value) => {
-              setShowName(value);
-              patch({ showSupporterName: value });
-            }}
+            onChange={(value) => change("showNames", value)}
+          />
+          <SettingRow
+            label="Show messages"
+            description="A message is free text and can contain a name. When off, alerts leave it out."
+            checked={toggles.showMessages}
+            disabled={saving}
+            onChange={(value) => change("showMessages", value)}
           />
         </CardBody>
       </Card>

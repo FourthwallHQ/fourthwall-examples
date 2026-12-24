@@ -27,7 +27,8 @@ function initials(name: string): string {
 
 /**
  * One alert card: a thumbnail (or initials chip), an eyebrow with an icon, and a
- * line of "{name} · {amount}" over the product (order) or message (tip).
+ * line of "{name} · {amount}" over the product (order) or "sent a tip", then the
+ * supporter's message if the creator shows messages.
  *
  * Pure/presentational — the overlay drives the in/out animation by toggling the
  * `exiting` flag, which swaps the CSS keyframe class.
@@ -68,6 +69,7 @@ export function AlertCard({ payload, exiting }: { payload: AlertPayload; exiting
         </p>
 
         <p className="truncate text-sm text-muted-foreground">{payload.detail}</p>
+        {payload.message && <p className="truncate text-sm">“{payload.message}”</p>}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { handleDonation, handleOrder, type AlertPayload } from "@/lib/alert";
+import { toAlert, type AlertEvent } from "@/lib/alert";
 import { publish } from "@/lib/channel";
 import { SIGNATURE_HEADER, verifyWebhookSignature } from "@/lib/hmac";
 import { getSettings, removeSettings } from "@/lib/store";
@@ -26,13 +26,11 @@ function alreadySeen(eventId: string): boolean {
   return false;
 }
 
-/** The bits of the raw webhook envelope we read (the rest passes through to shaping). */
-interface WebhookBody {
+/** The bits of the raw webhook envelope we read. */
+interface WebhookBody extends AlertEvent {
   id: string;
-  type: string;
   shopId: string;
   testMode: boolean;
-  data: unknown;
 }
 
 /**
@@ -45,7 +43,7 @@ interface WebhookBody {
  *   3. dedupe on event id
  *   4. PLATFORM_APP_DISCONNECTED → forget the row, ack
  *   5. respect the enabled kill switch
- *   6. shape the payload (privacy transform applied inside)
+ *   6. build the alert from display fields only (privacy toggles applied inside)
  *   7. publish to the in-memory channel, return 200 immediately
  *
  * Fire-and-forget: if no overlay is connected, publish drops it — still 200.
@@ -91,17 +89,10 @@ export async function POST(
     return Response.json({ received: true, disabled: true });
   }
 
-  // 6. Shape — the privacy transform lives inside handleOrder/handleDonation.
-  let payload: AlertPayload | null = null;
-  if (body.type === "ORDER_PLACED") {
-    payload = handleOrder(body.data as never, row.showSupporterName);
-  } else if (body.type === "DONATION") {
-    payload = handleDonation(body.data as never, row.showSupporterName);
-  }
-
-  // 7. Publish (or no-op for event types we don't render) and ack.
-  if (payload) {
-    publish(row.shopId, payload);
+  // 6 + 7. Publish the alert, never the event itself, and ack.
+  const alert = toAlert(body, row);
+  if (alert) {
+    publish(row.shopId, alert);
   }
   return Response.json({ received: true });
 }

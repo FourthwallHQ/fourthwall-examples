@@ -51,7 +51,8 @@ export default async function Page({
           initial={{
             installed: !!row,
             enabled: row?.enabled ?? true,
-            showSupporterName: row?.showSupporterName ?? true,
+            showNames: row?.showNames ?? false,
+            showMessages: row?.showMessages ?? false,
             shopId,
             overlayUrl: `${baseUrl}/overlay/${shopId}`,
           }}

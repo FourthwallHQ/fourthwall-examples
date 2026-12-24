@@ -28,6 +28,7 @@ export default function OverlayPage() {
   const { shopId } = useParams<{ shopId: string }>();
 
   const [current, setCurrent] = useState<AlertPayload | null>(null);
+  const [cardNumber, setCardNumber] = useState(0);
   const [exiting, setExiting] = useState(false);
 
   const queueRef = useRef<AlertPayload[]>([]);
@@ -48,6 +49,7 @@ export default function OverlayPage() {
       processingRef.current = true;
       setExiting(false);
       setCurrent(next);
+      setCardNumber((n) => n + 1); // a new key restarts the card's animation
 
       const audio = audioRef.current;
       if (audio) {
@@ -91,7 +93,7 @@ export default function OverlayPage() {
   return (
     <div className="pointer-events-none fixed inset-0 flex justify-center px-6 pt-10">
       <audio ref={audioRef} src="/alert.wav" preload="auto" />
-      {current && <AlertCard key={current.id} payload={current} exiting={exiting} />}
+      {current && <AlertCard key={cardNumber} payload={current} exiting={exiting} />}
     </div>
   );
 }

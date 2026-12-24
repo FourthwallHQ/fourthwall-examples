@@ -4,7 +4,7 @@
  * A single `Map<shopId, ShopSettings>`. A row is created at install time (the
  * OAuth callback) and removed when Fourthwall delivers PLATFORM_APP_DISCONNECTED.
  * It holds everything the runtime keys off: the install ID in the webhook URL,
- * the registered subscription ids (for clean re-install teardown), and the two
+ * the registered subscription ids (for clean re-install teardown), and the three
  * creator-controlled toggles the embedded settings page edits.
  *
  * Note what is NOT here: the OAuth access token. In an embed-first app the token
@@ -30,8 +30,10 @@ export interface ShopSettings {
   webhookIds: string[];
   /** Master kill switch. When false, no event fires to any connected overlay. */
   enabled: boolean;
-  /** When false, the receiver replaces the supporter's real name with "Anonymous". */
-  showSupporterName: boolean;
+  /** Off until the creator turns it on. When false, alerts say "A supporter". */
+  showNames: boolean;
+  /** Off until the creator turns it on. A message can contain a name, so it's separate. */
+  showMessages: boolean;
 }
 
 const globalForStore = globalThis as unknown as { __streamingAlertsStore?: Map<string, ShopSettings> };
@@ -46,7 +48,8 @@ export function getSettings(shopId: string): ShopSettings | undefined {
 
 /**
  * Start a shop's row. Call it on every install: a new row replaces the old one,
- * so events sent to an earlier install's webhook URL no longer match.
+ * so events sent to an earlier install's webhook URL no longer match, and names
+ * and messages are off again.
  */
 export function addSettings(shopId: string): ShopSettings {
   const row: ShopSettings = {
@@ -54,7 +57,8 @@ export function addSettings(shopId: string): ShopSettings {
     installId: randomUUID(),
     webhookIds: [],
     enabled: true,
-    showSupporterName: true,
+    showNames: false,
+    showMessages: false,
   };
   settings.set(shopId, row);
   return row;
@@ -67,11 +71,12 @@ export function addSettings(shopId: string): ShopSettings {
  */
 export function updateSettings(
   shopId: string,
-  patch: Partial<Pick<ShopSettings, "enabled" | "showSupporterName">>,
+  patch: Partial<Pick<ShopSettings, "enabled" | "showNames" | "showMessages">>,
 ): ShopSettings {
   const row = settings.get(shopId) ?? addSettings(shopId);
   if (patch.enabled !== undefined) row.enabled = patch.enabled;
-  if (patch.showSupporterName !== undefined) row.showSupporterName = patch.showSupporterName;
+  if (patch.showNames !== undefined) row.showNames = patch.showNames;
+  if (patch.showMessages !== undefined) row.showMessages = patch.showMessages;
   return row;
 }
 
