@@ -2,8 +2,7 @@
 
 A creator "link in bio" page with an embeddable Fourthwall shop widget: a
 profile header (the host page) plus a framed widget that shows a horizontal,
-scrollable product carousel pulled live from a collection — in the style of
-[Pillar](https://pillar.io).
+scrollable product carousel pulled live from a collection.
 
 Two embed variants are shown, both powered by the Storefront API:
 
@@ -39,14 +38,16 @@ produces it.
    ```
    FOURTHWALL_STOREFRONT_TOKEN=<your public token>
    # Optional — defaults to the shop's first collection:
-   FOURTHWALL_COLLECTION_SLUG=<collection slug>
-   # Optional — override for staging:
-   # FOURTHWALL_STOREFRONT_API_URL=https://storefront-api.staging.fourthwall.com
+   # FOURTHWALL_COLLECTION_SLUG=<collection slug>
+   # Optional — replaces the default API address:
+   # FOURTHWALL_STOREFRONT_API_URL=<API address>
    ```
 
 3. Edit `lib/profile.ts` to set the avatar, name, and socials.
-4. Run the app and open [http://localhost:3000](http://localhost:3000):
+4. From the repo root, install the dependencies and run the app, then open
+   [http://localhost:3000](http://localhost:3000):
 
    ```
+   pnpm install
    pnpm --filter storefront-api dev
    ```
