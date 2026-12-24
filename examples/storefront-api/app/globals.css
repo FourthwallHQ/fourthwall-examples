@@ -4,7 +4,7 @@
 /* Scan the component library's source so its utility classes are generated. */
 @source "../../../packages/ui/src";
 
-/* The host "link in bio" page — Pillar-style ambient gradient backdrop.
+/* The host "link in bio" page — ambient gradient backdrop.
    The embed widget sits on top of this as a distinct framed card. */
 body {
   background-color: var(--color-muted);

@@ -44,6 +44,7 @@ export interface Product {
   name: string;
   slug: string;
   description: string;
+  state: { type: "AVAILABLE" | "SOLD_OUT" };
   images: ProductImage[];
   variants: Variant[];
 }
@@ -97,7 +98,14 @@ export async function getFeaturedCollection(slug?: string): Promise<Collection |
     size: "50",
   });
   const collection = slug ? results.find((c) => c.slug === slug) : results[0];
-  if (!collection) return null;
+  if (!collection) {
+    if (slug) {
+      console.warn(
+        `FOURTHWALL_COLLECTION_SLUG is "${slug}", but none of the shop's first 50 collections has that slug.`,
+      );
+    }
+    return null;
+  }
 
   const products = await get<Paged<Product | Bundle>>(
     `/v1/collections/${collection.slug}/products`,

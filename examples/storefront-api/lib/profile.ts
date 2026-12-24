@@ -17,9 +17,9 @@ export interface Profile {
 }
 
 export const profile: Profile = {
-  name: "Beautiful Bastard",
+  name: "Sample Creator",
   socials: [
-    { platform: "instagram", url: "https://instagram.com/beautifulbastard" },
-    { platform: "youtube", url: "https://youtube.com/@PhilipDeFranco" },
+    { platform: "instagram", url: "https://example.com/instagram" },
+    { platform: "youtube", url: "https://example.com/youtube" },
   ],
 };
