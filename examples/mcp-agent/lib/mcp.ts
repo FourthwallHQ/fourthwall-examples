@@ -1,6 +1,11 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
+import {
+  InvalidClientError,
+  InvalidGrantError,
+  UnauthorizedClientError,
+} from "@modelcontextprotocol/sdk/server/auth/errors.js";
 import type Anthropic from "@anthropic-ai/sdk";
 import { MCP_URL, oauthProvider } from "./oauth";
 
@@ -22,8 +27,16 @@ export class McpAuthError extends Error {
   }
 }
 
+/** Errors that need a new login: no session, or a rejected refresh token or client. */
+const LOGIN_NEEDED = [
+  UnauthorizedError,
+  InvalidGrantError,
+  InvalidClientError,
+  UnauthorizedClientError,
+];
+
 function isAuthError(err: unknown): boolean {
-  if (err instanceof UnauthorizedError) return true;
+  if (LOGIN_NEEDED.some((type) => err instanceof type)) return true;
   const message = err instanceof Error ? err.message : String(err);
   return /\b401\b|unauthorized|invalid[_ ]token/i.test(message);
 }
@@ -36,7 +49,7 @@ export interface McpConnection {
 
 export async function connectMcp(): Promise<McpConnection> {
   // The authProvider attaches the stored OAuth tokens and refreshes them when
-  // they expire; it throws UnauthorizedError when interactive login is needed.
+  // they expire. isAuthError recognizes the errors that need an interactive login.
   const transport = new StreamableHTTPClientTransport(new URL(MCP_URL), {
     authProvider: oauthProvider,
   });

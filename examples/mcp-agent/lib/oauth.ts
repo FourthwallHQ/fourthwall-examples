@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
+import { auth, UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js";
 import type { OAuthClientProvider } from "@modelcontextprotocol/sdk/client/auth.js";
 import type {
   OAuthClientInformationMixed,
@@ -32,6 +32,8 @@ const store: AuthStore = ((globalThis as Record<string, unknown>).__mcpAgentAuth
   {}) as AuthStore;
 
 class InMemoryOAuthProvider implements OAuthClientProvider {
+  private usedTokens?: OAuthTokens;
+
   get redirectUrl(): string {
     return `${store.baseUrl ?? "http://localhost:3000"}/api/auth/callback`;
   }
@@ -60,6 +62,7 @@ class InMemoryOAuthProvider implements OAuthClientProvider {
   }
 
   tokens(): OAuthTokens | undefined {
+    this.usedTokens = store.tokens;
     return store.tokens;
   }
 
@@ -81,9 +84,40 @@ class InMemoryOAuthProvider implements OAuthClientProvider {
     }
     return store.codeVerifier;
   }
+
+  /**
+   * The SDK calls this when the server rejects stored credentials, then retries.
+   * Without it, the retry sends the same dead refresh token again. A "tokens"
+   * rejection keeps tokens that a chat request has refreshed in the meantime.
+   * "discovery" needs nothing: this provider doesn't cache discovery results.
+   */
+  invalidateCredentials(scope: "all" | "client" | "tokens" | "verifier" | "discovery"): void {
+    const tokensRejected = scope === "tokens" && store.tokens === this.usedTokens;
+    if (scope === "all" || tokensRejected) delete store.tokens;
+    if (scope === "all" || scope === "client") delete store.clientInformation;
+    if (scope === "all" || scope === "verifier") delete store.codeVerifier;
+  }
 }
 
-export const oauthProvider = new InMemoryOAuthProvider();
+/**
+ * For everything except starting a login. Requests can overlap, so one that is
+ * rejected must not drop tokens another has just refreshed, or replace the
+ * client registration or verifier of a login in progress.
+ */
+class SharedSessionOAuthProvider extends InMemoryOAuthProvider {
+  clientInformation(): OAuthClientInformationMixed {
+    const clientInformation = super.clientInformation();
+    // Only a login registers the app. Without this, the SDK would do it here too.
+    if (!clientInformation) throw new UnauthorizedError();
+    return clientInformation;
+  }
+
+  redirectToAuthorization(): void {}
+  saveCodeVerifier(): void {}
+  invalidateCredentials(): void {}
+}
+
+export const oauthProvider = new SharedSessionOAuthProvider();
 
 export function isConnected(): boolean {
   return store.tokens != null;
@@ -114,7 +148,7 @@ export async function beginLogin(baseUrl: string): Promise<string | null> {
   store.state = randomUUID();
   delete store.pendingAuthUrl;
 
-  const result = await auth(oauthProvider, { serverUrl: MCP_URL });
+  const result = await auth(new InMemoryOAuthProvider(), { serverUrl: MCP_URL });
   if (result === "AUTHORIZED") return null;
   if (!store.pendingAuthUrl) throw new Error("Authorization flow produced no redirect URL.");
   return store.pendingAuthUrl;

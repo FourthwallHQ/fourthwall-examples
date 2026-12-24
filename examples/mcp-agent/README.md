@@ -63,9 +63,10 @@ example does the whole dance itself (`lib/oauth.ts` + `/api/auth/*`):
    id), and redirects you to Fourthwall's login with PKCE.
 2. Fourthwall sends you back to `/api/auth/callback`, which exchanges the code
    for tokens.
-3. The MCP transport is constructed with the same `authProvider`, so requests
-   carry the access token and the SDK **refreshes it automatically** when it
-   expires.
+3. The MCP transport gets an `authProvider` that shares this session, so
+   requests carry the access token and the SDK **refreshes it automatically**
+   when it expires. Only `/api/auth/login` drops rejected credentials, because
+   chat requests can overlap.
 
 The session (client registration + tokens) is held in memory, single-user —
 restarting the dev server forgets it, and reconnecting is one click. If the
