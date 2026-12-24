@@ -11,7 +11,7 @@
  * deliberate non-goal. A production system would swap this for Redis pub/sub or
  * a message broker; the contract (publish / subscribe) would stay the same.
  *
- * On `globalThis` so dev hot-reload keeps a single set of channels.
+ * On `globalThis`, like the store, for one set of channels in dev and in `next start`.
  */
 
 import type { AlertPayload } from "./alert";

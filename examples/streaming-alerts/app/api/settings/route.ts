@@ -1,6 +1,6 @@
 import { NextRequest } from "next/server";
 import { getVerifiedSettings } from "@/lib/embeddedSettings";
-import { getSettings, overlayUrl, updateSettings, type ShopSettings } from "@/lib/store";
+import { overlayUrl, updateSettings, type ShopSettings } from "@/lib/store";
 
 // Reads/writes the in-memory store from signed requests; never cache.
 export const dynamic = "force-dynamic";
@@ -11,14 +11,6 @@ const TOGGLES = ["enabled", "showNames", "showMessages"] as const;
 function toDTO(row: ShopSettings) {
   const { enabled, showNames, showMessages } = row;
   return { enabled, showNames, showMessages, overlayUrl: overlayUrl(row) };
-}
-
-/** GET /api/settings — the verified shop's current settings. */
-export async function GET(request: NextRequest): Promise<Response> {
-  const auth = getVerifiedSettings(request);
-  if ("response" in auth) return auth.response;
-
-  return Response.json(toDTO(auth.row));
 }
 
 /**
@@ -43,10 +35,6 @@ export async function PATCH(request: NextRequest): Promise<Response> {
     if (body[name] !== undefined && typeof body[name] !== "boolean") {
       return Response.json({ error: `${name} must be a boolean` }, { status: 400 });
     }
-  }
-  // A re-install while the body was arriving has started a new row.
-  if (getSettings(auth.row.shopId) !== auth.row) {
-    return Response.json({ error: "reinstalled" }, { status: 409 });
   }
   updateSettings(auth.row, body);
 

@@ -17,8 +17,8 @@
  * integration would back it with a database. Keeping it in memory is what keeps
  * the architecture legible.
  *
- * Stashed on `globalThis` so Next.js dev hot-reload (which re-evaluates modules)
- * doesn't silently spin up a second, empty store.
+ * Stashed on `globalThis` because pages and route handlers otherwise get separate
+ * copies, in `next start` too, and dev hot-reload would start an empty one.
  */
 
 import { randomBytes, randomUUID } from "node:crypto";

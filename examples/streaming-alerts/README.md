@@ -15,10 +15,10 @@ legible. Companion to the [Alerts guide](https://docs.fourthwall.com/streaming/a
    ```bash
    ngrok http 3000   # or a named Cloudflare tunnel; its quick tunnels can't stream alerts
    ```
-   > **Prefer a stable URL.** A free ngrok tunnel mints a new URL every restart,
-   > which means re-editing the app config and `.env.local` each time. Use a
-   > reserved ngrok domain (`ngrok http --url=<your>.ngrok.app 3000`) or a named
-   > Cloudflare tunnel so `<base-url>` stays fixed across restarts.
+   > **On ngrok's free plan**, your URL stays the same, but browsers get a
+   > [warning page](https://ngrok.com/docs/pricing-limits/free-plan-limits) before
+   > this app. That could get in the way in the dashboard and in OBS. A paid ngrok
+   > plan or a named Cloudflare tunnel avoids it.
 2. Create a new app in Fourthwall: [Platform Apps Settings](https://my-shop.fourthwall.com/admin/dashboard/settings/platform-apps/)
    - Grant the **`webhook_write`** scope.
    - In the **OAuth** tab set the redirect URI to `<base-url>/oauth`.
@@ -37,12 +37,13 @@ legible. Companion to the [Alerts guide](https://docs.fourthwall.com/streaming/a
    ```
    Use `dev` only for the local preview below. In dev mode, Next.js saves request URLs
    to `.next/dev/trace`, and they contain the settings signature and the overlay key.
-5. Install the app from your Fourthwall dashboard, then open its **settings** there.
+5. Install the app: open the authorize URL from its **OAuth** tab and approve it.
+   Then open the app's **settings** in your Fourthwall dashboard.
 6. Copy the overlay URL into OBS as a **Browser Source**, hit **Send test alert**,
    then place a real order or send a tip.
 
-Everything is in memory, so a restart forgets your shop. Install the app again
-with the authorize URL from its **OAuth** tab, then paste the new overlay URL into OBS.
+Everything is in memory, so a restart forgets your shop. Install the app again as in
+step 5, then paste the new overlay URL into OBS.
 
 ## Privacy
 
