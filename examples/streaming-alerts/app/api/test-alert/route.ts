@@ -1,8 +1,7 @@
 import { NextRequest } from "next/server";
-import type { AlertPayload } from "@/lib/alert";
+import { SAMPLE_EVENT, toAlert } from "@/lib/alert";
 import { publish } from "@/lib/channel";
-import { getVerifiedShopId } from "@/lib/embeddedSettings";
-import { getSettings } from "@/lib/store";
+import { getVerifiedSettings } from "@/lib/embeddedSettings";
 
 export const dynamic = "force-dynamic";
 
@@ -11,24 +10,14 @@ export const dynamic = "force-dynamic";
  * so the creator can confirm the OBS source is wired up before going live.
  *
  * No external call; purely an in-process publish. Authenticated by the embedded
- * settings signature, respects the name-privacy toggle, and omits an image so
- * the overlay exercises its initials-chip path.
+ * settings signature, respects the privacy toggles, and omits an image so the
+ * overlay exercises its initials-chip path.
  */
 export async function POST(request: NextRequest): Promise<Response> {
-  const auth = getVerifiedShopId(request);
+  const auth = getVerifiedSettings(request);
   if ("response" in auth) return auth.response;
 
-  const row = getSettings(auth.shopId);
-  const showName = row?.showSupporterName ?? true;
-
-  const payload: AlertPayload = {
-    kind: "order",
-    name: showName ? "Test Supporter" : "Anonymous",
-    amount: "$42.00",
-    detail: "Tour Tee",
-    id: `test_${Date.now()}`,
-  };
-
-  publish(auth.shopId, payload);
+  const alert = toAlert(SAMPLE_EVENT, auth.row);
+  if (alert) publish(auth.row.overlayKey, alert);
   return Response.json({ fired: true });
 }

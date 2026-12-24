@@ -1,13 +1,13 @@
 import { verifyEmbeddedSettings } from "@/lib/hmac";
-import { getSettings } from "@/lib/store";
+import { getSettings, overlayUrl } from "@/lib/store";
 import { Settings } from "./Settings";
 
 // Reads signed query params + in-memory state, so it must run fresh per request.
 export const dynamic = "force-dynamic";
 
-function firstParam(value: string | string[] | undefined): string | null {
-  if (Array.isArray(value)) return value[0] ?? null;
-  return value ?? null;
+/** A missing or repeated parameter counts as not signed. */
+function singleParam(value: string | string[] | undefined): string | null {
+  return typeof value === "string" ? value : null;
 }
 
 /**
@@ -18,7 +18,7 @@ function firstParam(value: string | string[] | undefined): string | null {
  * render the settings UI for the trusted shop. There is no connect button: the
  * app is installed via OAuth (see /api/oauth) and managed from here.
  *
- * Locally, mint a signed URL with `GET /api/dev/settings-url?shop_id=sh_xxx`
+ * Locally, mint a signed URL for a demo shop with `GET /api/dev/settings-url`
  * (dev only) and open it — the verification path is identical to production.
  */
 export default async function Page({
@@ -27,33 +27,34 @@ export default async function Page({
   searchParams: Promise<{ shop_id?: string | string[]; hmac?: string | string[]; timestamp?: string | string[] }>;
 }) {
   const params = await searchParams;
-  const shopId = firstParam(params.shop_id);
-  const hmac = firstParam(params.hmac);
-  const timestamp = firstParam(params.timestamp);
+  const shopId = singleParam(params.shop_id);
+  const hmac = singleParam(params.hmac);
+  const timestamp = singleParam(params.timestamp);
 
   const appId = process.env.NEXT_PUBLIC_FOURTHWALL_APP_ID;
-  const secret = process.env.FOURTHWALL_APP_HMAC_SECRET;
-  const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "";
+  const secret = process.env.FOURTHWALL_APP_HMAC_KEY;
 
   if (!shopId || !hmac || !timestamp) {
     return <Notice tone="muted">Open this settings page from your Fourthwall dashboard.</Notice>;
   }
   if (!appId || !secret || !verifyEmbeddedSettings({ shopId, appId, timestamp, hmac, secret })) {
-    return <Notice tone="critical">Invalid or expired settings link.</Notice>;
+    return <Notice tone="critical">Invalid settings link.</Notice>;
   }
 
   const row = getSettings(shopId);
+  if (!row) {
+    return <Notice tone="critical">This server has no record of your shop. Install the app again.</Notice>;
+  }
 
   return (
     <main className="min-h-screen w-full bg-background">
       <div className="w-full">
         <Settings
           initial={{
-            installed: !!row,
-            enabled: row?.enabled ?? true,
-            showSupporterName: row?.showSupporterName ?? true,
-            shopId,
-            overlayUrl: `${baseUrl}/overlay/${shopId}`,
+            enabled: row.enabled,
+            showNames: row.showNames,
+            showMessages: row.showMessages,
+            overlayUrl: overlayUrl(row),
           }}
           auth={{ shopId, hmac, timestamp }}
         />
