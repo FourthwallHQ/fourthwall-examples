@@ -1,13 +1,14 @@
-// Errors leave out the response itself, because it can contain a credential.
-async function readJson(response: Response, what: string) {
+// Errors include only the API's short error code, because the rest of a response can contain a credential.
+async function readJson(response: Response, what: string, errorField: 'error' | 'code') {
+  const body = await response.json().catch(() => null);
   if (!response.ok) {
-    throw new Error(`Failed to get ${what}: HTTP ${response.status}`)
+    const reason = typeof body?.[errorField] === 'string' ? ` (${body[errorField]})` : '';
+    throw new Error(`Failed to get ${what}: HTTP ${response.status}${reason}`)
   }
-  try {
-    return await response.json();
-  } catch {
+  if (!body) {
     throw new Error(`Failed to get ${what}: the response is not valid JSON`)
   }
+  return body;
 }
 
 export async function fourthwallOAuth(props: {
@@ -37,7 +38,7 @@ export async function fourthwallOAuth(props: {
     body: formData.toString(),
   });
 
-  const data = await readJson(response, 'access token');
+  const data = await readJson(response, 'access token', 'error');
   const { access_token, expires_in } = data;
 
   // 2. Get basic shop info
@@ -47,7 +48,7 @@ export async function fourthwallOAuth(props: {
     },
   });
 
-  const shopId = await readJson(shopIdResponse, 'shop id');
+  const shopId = await readJson(shopIdResponse, 'shop id', 'code');
   const { id: shop_id, domain } = shopId;
 
   const publicTokenResponse = await fetch(`${apiUrl}/open-api/v1.0/public-token`, {
@@ -57,7 +58,7 @@ export async function fourthwallOAuth(props: {
     },
   });
 
-  const { token } = await readJson(publicTokenResponse, 'public token');
+  const { token } = await readJson(publicTokenResponse, 'public token', 'code');
 
   return new Response(JSON.stringify({
     shop_id,
