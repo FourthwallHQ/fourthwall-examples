@@ -7,7 +7,7 @@ import { formatPrice } from "../lib/fourthwall";
 
 export function CartDrawer() {
   const { lines, subtotal, open, setOpen, setQuantity, remove } = useCart();
-  const { checkout, loading } = useCheckout();
+  const { checkout, loading, error } = useCheckout();
 
   return (
     <div
@@ -68,8 +68,9 @@ export function CartDrawer() {
                       <button
                         type="button"
                         aria-label="Increase quantity"
+                        disabled={line.quantity >= line.max}
                         onClick={() => setQuantity(line.variantId, line.quantity + 1)}
-                        className="flex size-7 items-center justify-center rounded-control border border-border hover:bg-muted"
+                        className="flex size-7 items-center justify-center rounded-control border border-border enabled:hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40"
                       >
                         +
                       </button>
@@ -109,6 +110,7 @@ export function CartDrawer() {
           >
             Checkout
           </Button>
+          {error && <p role="alert" className="text-center text-sm text-text-critical">{error}</p>}
           <p className="text-center text-xs text-muted-foreground">
             Secure checkout on Fourthwall
           </p>
