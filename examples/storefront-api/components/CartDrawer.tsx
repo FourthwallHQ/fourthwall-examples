@@ -39,7 +39,7 @@ export function CartDrawer() {
 
         {lines.length === 0 ? (
           <div className="flex flex-1 items-center justify-center px-5 text-center text-muted-foreground">
-            Your cart is empty.
+            {!loading && "Your cart is empty."}
           </div>
         ) : (
           <ul className="flex-1 divide-y divide-border overflow-y-auto px-5">

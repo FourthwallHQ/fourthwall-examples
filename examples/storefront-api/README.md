@@ -8,6 +8,7 @@ Two embed variants are shown, both powered by the Storefront API:
 
 1. **Cart + checkout** — add products to an in-widget cart, then check out
    (creates a cart via `POST /v1/carts` and redirects to hosted checkout).
+   The browser's localStorage keeps the cart after a reload, until it's paid for.
 2. **Direct checkout** — each card links straight to hosted checkout via the
    [cart-checkout endpoint](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint),
    no cart needed.
@@ -28,6 +29,7 @@ produces it.
   first 12 items are read. Bundles and products without variants are skipped, so
   any among those 12 mean fewer cards.
 - `POST /v1/carts` — create a cart at checkout time (cart variant)
+- `GET /v1/carts/{id}` — on the next visit, check whether that cart is gone (paid for or expired)
 
 ## Setup
 
