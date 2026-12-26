@@ -15,9 +15,11 @@ export interface CartLine {
   max: number;
 }
 
+/** Shared, because the cart has two checkout buttons. */
 interface CheckoutState {
   loading: boolean;
-  error?: string;
+  /** The cart that checkout last failed for. */
+  failed?: CartLine[];
 }
 
 interface CartContextValue {
@@ -30,7 +32,6 @@ interface CartContextValue {
   setQuantity: (variantId: string, quantity: number) => void;
   remove: (variantId: string) => void;
   clear: () => void;
-  /** Shared, because the cart has two checkout buttons. */
   checkoutState: CheckoutState;
   setCheckoutState: (state: CheckoutState) => void;
 }
@@ -49,12 +50,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       currency: lines[0]?.price.currency ?? "USD",
     };
 
-    const changeLines = (change: (prev: CartLine[]) => CartLine[]) => {
-      setLines(change);
-      // An earlier message may no longer be true for the new cart.
-      setCheckoutState((prev) => ({ loading: prev.loading }));
-    };
-
     return {
       lines,
       count,
@@ -62,24 +57,27 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       open,
       setOpen,
       add: (line, quantity = 1) =>
-        changeLines((prev) => {
+        setLines((prev) => {
           const existing = prev.find((l) => l.variantId === line.variantId);
-          const total = Math.min((existing?.quantity ?? 0) + quantity, line.max);
           if (existing) {
-            return prev.map((l) => (l.variantId === line.variantId ? { ...l, quantity: total } : l));
+            return prev.map((l) =>
+              l.variantId === line.variantId
+                ? { ...l, quantity: Math.min(l.quantity + quantity, l.max) }
+                : l,
+            );
           }
-          return [...prev, { ...line, quantity: total }];
+          return [...prev, { ...line, quantity: Math.min(quantity, line.max) }];
         }),
       setQuantity: (variantId, quantity) =>
-        changeLines((prev) =>
+        setLines((prev) =>
           quantity <= 0
             ? prev.filter((l) => l.variantId !== variantId)
             : prev.map((l) =>
                 l.variantId === variantId ? { ...l, quantity: Math.min(quantity, l.max) } : l,
               ),
         ),
-      remove: (variantId) => changeLines((prev) => prev.filter((l) => l.variantId !== variantId)),
-      clear: () => changeLines(() => []),
+      remove: (variantId) => setLines((prev) => prev.filter((l) => l.variantId !== variantId)),
+      clear: () => setLines([]),
       checkoutState,
       setCheckoutState,
     };
