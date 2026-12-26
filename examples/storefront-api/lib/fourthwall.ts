@@ -144,6 +144,17 @@ export async function createCart(
   return cart.id;
 }
 
+/** Whether a cart is still open. The API doesn't find it once it's paid for or has expired. */
+export async function cartExists(cartId: string): Promise<boolean> {
+  const res = await fetch(withToken(`/v1/carts/${encodeURIComponent(cartId)}`), {
+    cache: "no-store",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (res.status !== 404) return true;
+  const { code } = (await res.json()) as { code?: string };
+  return code !== "CART_NOT_FOUND";
+}
+
 function shopBase(shop: Shop): string {
   return shop.publicDomain
     ? `https://${shop.publicDomain}`

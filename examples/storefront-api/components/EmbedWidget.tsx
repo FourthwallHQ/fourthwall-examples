@@ -17,7 +17,7 @@ export function EmbedWidget({ collection }: { collection: Collection | null }) {
   if (!collection?.products.length) return <EmptyWidget />;
 
   return (
-    <CartProvider>
+    <CartProvider products={collection.products}>
       <div className="relative overflow-hidden rounded-3xl border border-border bg-card shadow-xl">
         <div className="space-y-4 p-4">
           <ProductCarousel collection={collection} />

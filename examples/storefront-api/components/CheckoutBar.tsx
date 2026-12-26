@@ -9,12 +9,18 @@ export function CheckoutBar() {
   const { count, subtotal } = useCart();
   const { checkout, loading, error } = useCheckout();
 
-  if (count === 0) return null;
-
+  // Always there, so the page doesn't jump when a saved cart loads.
   return (
     <>
-      <Button appearance="primary" size="large" fullWidth loading={loading} onClick={checkout}>
-        Checkout · {formatPrice(subtotal)}
+      <Button
+        appearance="primary"
+        size="large"
+        fullWidth
+        loading={loading}
+        disabled={count === 0}
+        onClick={checkout}
+      >
+        {count === 0 ? "Checkout" : `Checkout · ${formatPrice(subtotal)}`}
       </Button>
       {error && <p role="alert" className="text-center text-sm text-text-critical">{error}</p>}
     </>
