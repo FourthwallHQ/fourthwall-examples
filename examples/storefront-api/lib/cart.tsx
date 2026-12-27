@@ -1,19 +1,23 @@
 "use client";
 
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import type { Money, Product } from "./fourthwall";
-import { forgetPaidCart, ITEMS_KEY, readItems, saveItems, type CartItem } from "./saved-cart";
 import { isAvailable, maxQuantity, variantLabel } from "./variants";
 
-export interface CartLine extends CartItem {
+export interface CartLine {
+  variantId: string;
   productId: string;
   name: string;
   variantName: string;
   image?: string;
   price: Money;
+  quantity: number;
   /** The quantity can't go above this: what was in stock when the page loaded. */
   max: number;
 }
+
+/** All that is saved, because names, prices and stock can change before the next load. */
+type CartItem = Pick<CartLine, "variantId" | "quantity">;
 
 /** Shared, because the cart has two checkout buttons. */
 interface CheckoutState {
@@ -38,19 +42,12 @@ interface CartContextValue {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-function addItem(items: CartItem[], { variantId, quantity }: CartItem): CartItem[] {
-  const existing = items.find((i) => i.variantId === variantId);
-  if (!existing) return [...items, { variantId, quantity }];
-  return items.map((i) => (i === existing ? { ...i, quantity: i.quantity + quantity } : i));
-}
-
 /** Fill in the items from the loaded products. Leave out what's gone or sold out. */
 function toLines(items: CartItem[], products: Product[]): CartLine[] {
   return items.flatMap(({ variantId, quantity }) => {
     const product = products.find((p) => p.variants.some((v) => v.id === variantId));
     const variant = product?.variants.find((v) => v.id === variantId);
-    if (!product || !variant || !isAvailable(product, variant)) return [];
-
+    if (!product || !variant || !isAvailable(product, variant) || !(quantity > 0)) return [];
     const image = product.images[0];
     const max = maxQuantity(variant);
     return {
@@ -66,69 +63,40 @@ function toLines(items: CartItem[], products: Product[]): CartLine[] {
   });
 }
 
-export function CartProvider({
-  products,
-  children,
-}: {
-  products: Product[];
-  children: React.ReactNode;
-}) {
-  const [items, setItems] = useState<CartItem[]>([]);
-  const [restored, setRestored] = useState(false);
+const STORAGE_KEY = "fourthwall-cart";
+
+/** Keep the cart for a reload of this browser tab, unless storage is blocked or full. */
+export function saveCart(items: CartItem[]) {
+  try {
+    sessionStorage.removeItem(STORAGE_KEY); // An old cart can't come back if the next line fails.
+    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(items, ["variantId", "quantity"]));
+  } catch {}
+}
+
+function readCart(products: Product[]): CartLine[] {
+  try {
+    return toLines(JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "[]"), products);
+  } catch {
+    return [];
+  }
+}
+
+const NOT_LOADED: CartLine[] = [];
+
+export function CartProvider(props: { products: Product[]; children: React.ReactNode }) {
+  const { products, children } = props;
+  const [lines, setLines] = useState(NOT_LOADED);
   const [open, setOpen] = useState(false);
   const [checkoutState, setCheckoutState] = useState<CheckoutState>({ loading: false });
-  const lines = useMemo(() => toLines(items, products), [items, products]);
 
+  // The server renders an empty cart, so the saved one needs a second render, before any click.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useLayoutEffect(() => setLines(readCart(products)), [products]);
   useEffect(() => {
-    let mounted = true;
-
-    async function restore() {
-      // Show the saved cart only once it's known that it hasn't been paid for.
-      setCheckoutState({ loading: true });
-      await forgetPaidCart();
-      if (!mounted) return;
-      const saved = readItems() ?? [];
-      // The buyer may have added something in the meantime.
-      setItems((added) => [...saved, ...added].reduce(addItem, []));
-      setRestored(true);
-      setCheckoutState({ loading: false });
-    }
-
-    /** The back button can bring this page back as it was: still loading, with an old cart. */
-    async function onPageShow(event: PageTransitionEvent) {
-      if (!event.persisted) return;
-      await restoring;
-      setCheckoutState({ loading: true });
-      await forgetPaidCart();
-      setItems((current) => readItems() ?? current);
-      setCheckoutState({ loading: false });
-    }
-
-    const restoring = restore();
-    window.addEventListener("pageshow", onPageShow);
-    return () => {
-      mounted = false;
-      window.removeEventListener("pageshow", onPageShow);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (restored) saveItems(items);
-  }, [items, restored]);
-
-  useEffect(() => {
-    if (!restored) return;
-    /** Another tab changed the cart. */
-    function onStorage(event: StorageEvent) {
-      if (event.key === ITEMS_KEY) setItems(readItems() ?? []);
-    }
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, [restored]);
+    if (lines !== NOT_LOADED) saveCart(lines);
+  }, [lines]);
 
   const value = useMemo<CartContextValue>(() => {
-    // Through toLines, so that no more is saved than there is in stock.
-    const change = (next: CartItem[]) => setItems(toLines(next, products));
     const count = lines.reduce((n, l) => n + l.quantity, 0);
     const subtotal: Money = {
       value: lines.reduce((sum, l) => sum + l.price.value * l.quantity, 0),
@@ -141,15 +109,28 @@ export function CartProvider({
       subtotal,
       open,
       setOpen,
-      add: (variantId, quantity = 1) => change(addItem(lines, { variantId, quantity })),
+      add: (variantId, quantity = 1) =>
+        setLines((prev) => {
+          const existing = prev.find((l) => l.variantId === variantId);
+          if (existing) {
+            return prev.map((l) =>
+              l.variantId === variantId
+                ? { ...l, quantity: Math.min(l.quantity + quantity, l.max) }
+                : l,
+            );
+          }
+          return [...prev, ...toLines([{ variantId, quantity }], products)];
+        }),
       setQuantity: (variantId, quantity) =>
-        change(
-          lines
-            .map((l) => (l.variantId === variantId ? { ...l, quantity } : l))
-            .filter((l) => l.quantity > 0),
+        setLines((prev) =>
+          quantity <= 0
+            ? prev.filter((l) => l.variantId !== variantId)
+            : prev.map((l) =>
+                l.variantId === variantId ? { ...l, quantity: Math.min(quantity, l.max) } : l,
+              ),
         ),
-      remove: (variantId) => setItems(lines.filter((l) => l.variantId !== variantId)),
-      clear: () => setItems([]),
+      remove: (variantId) => setLines((prev) => prev.filter((l) => l.variantId !== variantId)),
+      clear: () => setLines([]),
       checkoutState,
       setCheckoutState,
     };
