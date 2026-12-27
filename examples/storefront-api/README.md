@@ -8,6 +8,7 @@ Two embed variants are shown, both powered by the Storefront API:
 
 1. **Cart + checkout** — add products to an in-widget cart, then check out
    (creates a cart via `POST /v1/carts` and redirects to hosted checkout).
+   The browser's sessionStorage keeps the cart after a reload, until checkout starts.
 2. **Direct checkout** — each card links straight to hosted checkout via the
    [cart-checkout endpoint](https://docs.fourthwall.com/shop-apis/cart-checkout-endpoint),
    no cart needed.

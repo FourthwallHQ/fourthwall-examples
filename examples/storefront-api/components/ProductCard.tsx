@@ -3,7 +3,7 @@
 import { useState } from "react";
 import type { Product, Variant } from "../lib/fourthwall";
 import { useCart } from "../lib/cart";
-import { isSoldOut, maxQuantity, onlyVariant, priceLabel, variantLabel } from "../lib/variants";
+import { isSoldOut, onlyVariant, priceLabel } from "../lib/variants";
 import { VariantPicker } from "./VariantPicker";
 
 export function ProductCard({ product }: { product: Product }) {
@@ -18,15 +18,7 @@ export function ProductCard({ product }: { product: Product }) {
   const soldOut = isSoldOut(product);
 
   function commit(variant: Variant) {
-    add({
-      variantId: variant.id,
-      productId: product.id,
-      name: product.name,
-      variantName: variantLabel(product, variant),
-      image: image?.transformedUrl || image?.url,
-      price: variant.unitPrice,
-      max: maxQuantity(variant),
-    });
+    add(variant.id);
     setPicking(false);
   }
 

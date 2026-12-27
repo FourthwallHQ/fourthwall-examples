@@ -1,6 +1,6 @@
 "use client";
 
-import { useCart } from "./cart";
+import { saveCart, useCart } from "./cart";
 import { startCheckout } from "../app/actions";
 
 /** Turns the client cart into a Fourthwall cart and sends the buyer to checkout. */
@@ -18,6 +18,8 @@ export function useCheckout() {
       const url = await startCheckout(
         lines.map((l) => ({ variantId: l.variantId, quantity: l.quantity })),
       );
+      // Don't bring back a cart that may have been paid for.
+      saveCart([]);
       // Load until the page is left, but no longer: the back button can bring it back as it was.
       window.addEventListener("pagehide", () => setCheckoutState({ loading: false }), { once: true });
       window.location.href = url;
